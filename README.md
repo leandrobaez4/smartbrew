@@ -23,6 +23,18 @@ A full-stack local application to discover products from Mercado Libre Argentina
 - [Meta Setup](docs/meta-setup.md)
 - [Demo Guide](docs/demo.md)
 
+## United States preview
+
+The public preview lives at `/us` and `/us/products`. With no configuration it shows three clearly marked example products and no purchase links. On localhost, visit `/?country=US` or `/?country=AR` to simulate the country suggestion. The country selector stores the manual choice in a cookie; direct country URLs always work.
+
+To curate up to five US products, set `SMARTBREW_US_PRODUCTS_JSON` to a JSON array, for example:
+
+```json
+[{"slug":"coffee-kit","title":"Coffee kit","description":"A compact brewing kit.","shopifyProductUrl":"https://shop.smartbrew.tech/products/coffee-kit","published":true}]
+```
+
+Only published entries with a valid product URL under `shop.smartbrew.tech` get a buy link. The page displays no local price; Shopify remains the source of price, availability and delivery. Keep `published` false until the Shopify checkout and fulfillment flow is ready.
+
 ## Database migrations
 
 Prisma Migrate is the source of truth for the database schema.

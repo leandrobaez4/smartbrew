@@ -8,6 +8,7 @@ vi.mock('@prisma/client', () => ({ PrismaClient: class { product = { findMany: m
 vi.mock('@/lib/product-categories', async () => await import('../../lib/product-categories'));
 vi.mock('@/lib/product-search', async () => await import('../../lib/product-search'));
 vi.mock('@/lib/product-url', async () => await import('../../lib/product-url'));
+vi.mock('@/lib/us-catalog', async () => await import('../../lib/us-catalog'));
 vi.mock('@/app/productos/ProductGrid', async () => await import('./ProductGrid'));
 
 import Page from './page';

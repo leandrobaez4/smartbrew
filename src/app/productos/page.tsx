@@ -6,6 +6,7 @@ import Link from "next/link";
 import ProductGrid from './ProductGrid';
 import { PRODUCT_CATEGORIES } from '@/lib/product-categories';
 import { filterPublicProducts } from '@/lib/product-search';
+import { getUsProducts } from '@/lib/us-catalog';
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export async function generateMetadata({ searchParams }: { searchParams?: Promis
   return {
     title,
     description,
-    alternates: { canonical: '/productos' },
+    alternates: { canonical: '/productos', ...(getUsProducts().some(product => product.published) ? { languages: { 'es-AR': '/productos', 'en-US': '/us/products' } } : {}) },
     robots: filtered ? { index: false, follow: true } : { index: true, follow: true },
     openGraph: { title, description, type: 'website', url: '/productos' },
     twitter: { card: 'summary', title, description },

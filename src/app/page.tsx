@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { cookies, headers } from 'next/headers';
 import { PrismaClient } from "@prisma/client";
 import {
   ArrowRight,
@@ -100,11 +101,20 @@ async function getFeaturedProducts() {
   }
 }
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams?: Promise<{ country?: string }> }) {
   const featuredProducts = await getFeaturedProducts();
+  const [requestHeaders, cookieStore, params] = await Promise.all([headers(), cookies(), searchParams ?? Promise.resolve({ country: undefined })]);
+  const localhost = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(requestHeaders.get('host') ?? '');
+  const simulatedCountry = localhost && (params.country === 'US' || params.country === 'AR') ? params.country : null;
+  const selectedCountry = cookieStore.get('smartbrew-market')?.value;
+  const preferUs = (simulatedCountry ?? (selectedCountry === 'US' || selectedCountry === 'AR' ? selectedCountry : requestHeaders.get('x-vercel-ip-country'))) === 'US';
 
   return (
     <main className="site-shell">
+      {preferUs && <div className="market-suggestion" role="region" aria-label="United States site">
+        <span>Visiting from the United States? Explore our US selection in English.</span>
+        <Link href="/us">Go to SmartBrew US →</Link>
+      </div>}
       <header className="site-header">
         <Link href="/" className="brand" aria-label="SmartBrew, inicio">
           <Image src="/smartbrew-logo.png" alt="" width={52} height={52} className="brand-mark" priority />

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { headers } from 'next/headers';
 import { Geist, Geist_Mono } from "next/font/google";
 import { absoluteSiteUrl, getSiteUrl } from "@/lib/site-url";
+import MarketSelector from '@/components/MarketSelector';
+import { getUsProducts } from '@/lib/us-catalog';
 import "./globals.css";
 
 const geistSans = Geist({
@@ -34,14 +37,15 @@ export const metadata: Metadata = {
     description: "Tecnología, gadgets y accesorios de café seleccionados para tu rutina.",
     images: ["/smartbrew-logo.png"],
   },
-  alternates: { canonical: "/" },
+  alternates: { canonical: "/", ...(getUsProducts().some(product => product.published) ? { languages: { 'es-AR': '/', 'en-US': '/us' } } : {}) },
   robots: { index: true, follow: true },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = (await headers()).get('x-smartbrew-locale');
   return (
     <html
-      lang="es"
+      lang={locale === 'en-US' ? 'en-US' : 'es-AR'}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
@@ -57,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             }),
           }}
         />
+        <MarketSelector />
         {children}
       </body>
     </html>

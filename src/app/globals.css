@@ -53,6 +53,25 @@ button, a { -webkit-tap-highlight-color: transparent; }
   overflow: hidden;
   background: radial-gradient(circle at 78% 7%, rgba(25, 227, 236, 0.08), transparent 25rem), var(--ink);
 }
+.market-selector { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-height: 36px; padding: 6px max(24px,calc((100vw - 1320px) / 2)); border-bottom: 1px solid var(--line); background: #0d1314; color: var(--muted); font-size: .75rem; }
+.market-selector a { color: var(--cream); }
+.market-selector a[aria-current="page"] { color: var(--cyan); font-weight: 700; }
+.market-selector a:hover { text-decoration: underline; }
+.market-suggestion { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: #132123; color: var(--cream); font-size: .85rem; }
+.market-suggestion a { color: var(--cyan); font-weight: 700; }
+.us-page { min-height: 100vh; background: radial-gradient(circle at 80% 10%,rgba(25,227,236,.09),transparent 30rem),var(--ink); }
+.us-header { display: flex; align-items: center; justify-content: space-between; width: min(100% - 48px,1180px); min-height: 90px; margin: auto; border-bottom: 1px solid var(--line); }
+.us-header > a:last-child { color: var(--cyan); }
+.us-hero, .us-catalog { width: min(100% - 48px,1180px); margin: auto; padding: clamp(75px,10vw,145px) 0; }
+.us-hero h1, .us-catalog h1 { max-width: 850px; margin: 18px 0 24px; font-size: clamp(3rem,8vw,7rem); font-weight: 540; line-height: 1; letter-spacing: -.06em; }
+.us-hero > p:not(.section-kicker), .us-catalog > p:not(.section-kicker) { max-width: 650px; color: var(--muted); font-size: 1.05rem; line-height: 1.65; }
+.us-hero .button { display: inline-flex; margin-top: 24px; }
+.us-hero .us-preview { margin-top: 28px; font-size: .85rem; }
+.us-catalog { padding-top: 70px; }
+.us-catalog .product-grid { margin-top: 50px; }
+.us-catalog .product-card { min-height: 230px; }
+.us-catalog .product-link[aria-disabled="true"] { color: var(--muted); }
+.us-footer { padding: 35px 24px; border-top: 1px solid var(--line); color: var(--muted); text-align: center; font-size: .8rem; }
 
 .site-header {
   position: relative;
