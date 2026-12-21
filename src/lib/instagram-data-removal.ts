@@ -1,6 +1,7 @@
 import { portalDb } from '@/lib/portal';
 import { markInstagramAuthorizationRevoked } from './instagram-authorization-guard';
 import { createInstagramDeletionConfirmationCode, instagramSubjectHash } from './instagram-signed-request';
+import { revokeSmartBrewInstagramCredential } from './smartbrew-instagram-credential';
 
 export type InstagramDataRemovalMode = 'deauthorize' | 'delete';
 
@@ -53,6 +54,7 @@ export async function removeInstagramData(
       mode,
       context.issuedAt,
     );
+    const revokedSmartBrew = await revokeSmartBrewInstagramCredential(tx, metaSubjectIdHash, revokedAt);
     const initialConnection = await tx.instagramConnection.findUnique({
       where: { metaSubjectIdHash },
       select: { memberId: true, authorizedAt: true },
@@ -140,7 +142,7 @@ export async function removeInstagramData(
       }
     }
 
-    const matched = Boolean(removableConnection || removableReviews.length || removedHistoricalEvents.count);
+    const matched = Boolean(revokedSmartBrew || removableConnection || removableReviews.length || removedHistoricalEvents.count);
     if (receipt) {
       await tx.instagramDataDeletionReceipt.update({
         where: { requestHash: context.requestHash },

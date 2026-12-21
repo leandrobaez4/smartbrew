@@ -4,6 +4,16 @@ import sharp from 'sharp';
 const IMAGE_EXTENSIONS = /\.(?:avif|jpe?g|png|webp)$/i;
 const OUTPUT_SIZE = 1080;
 
+export function instagramImageProxySecret() {
+  // Preserve existing image URLs independently of the renewable access token.
+  const configured = process.env.INSTAGRAM_IMAGE_PROXY_SECRET || process.env.INSTAGRAM_ACCESS_TOKEN;
+  if (configured) return configured;
+  const encryptionKey = process.env.INSTAGRAM_TOKEN_ENCRYPTION_KEY || '';
+  return /^[a-f0-9]{64}$/i.test(encryptionKey)
+    ? createHmac('sha256', Buffer.from(encryptionKey, 'hex')).update('smartbrew:instagram-image-proxy:v1').digest('hex')
+    : '';
+}
+
 function configuredHosts(raw = process.env.INSTAGRAM_IMAGE_ALLOWED_HOSTS || '') {
   return new Set(raw.split(',').map((host) => host.trim().toLowerCase()).filter(Boolean));
 }

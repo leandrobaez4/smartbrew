@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   exchange: vi.fn(),
   profile: vi.fn(),
   guard: vi.fn(),
+  smartBrewAuthorization: vi.fn(),
 }));
 
 vi.mock('@/lib/portal', () => ({
@@ -43,6 +44,7 @@ vi.mock('@/lib/instagram-authorization-guard', () => {
 vi.mock('../../../../lib/instagram-signed-request', () => ({
   instagramSubjectHash: (value: string) => `subject-hash:${value}`,
 }));
+vi.mock('@/lib/smartbrew-instagram-oauth', () => ({ completeSmartBrewInstagramAuthorization: m.smartBrewAuthorization }));
 
 import { GET } from './route';
 
@@ -111,6 +113,18 @@ it('stores the app-scoped subject separately from the professional account ID', 
       webhookSubscribed: false,
     },
   });
+});
+
+it('routes SmartBrew authorization states to their admin-only callback and not the client portal', async () => {
+  m.smartBrewAuthorization.mockResolvedValue('connected');
+  const adminRequest = new NextRequest(`https://www.smartbrew.tech/api/instagram/callback?state=sb-${state}&code=oauth-code`);
+  const response = await GET(adminRequest);
+  expect(response.headers.get('location')).toBe('https://www.smartbrew.tech/admin/instagram?smartbrew=connected');
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+  expect(m.smartBrewAuthorization).toHaveBeenCalledWith(adminRequest.nextUrl.searchParams);
+  expect(m.portalSession).not.toHaveBeenCalled();
+  expect(m.exchange).not.toHaveBeenCalled();
 });
 
 it('clears old account history and rules by deleting the prior connection on an account switch', async () => {

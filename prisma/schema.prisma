@@ -364,6 +364,30 @@ model InstagramConnection {
   events            InstagramAutomationEvent[]
 }
 
+// The reserved SmartBrew account uses its existing bot and publication flows.
+// Retaining this row after revocation prevents a return to the legacy env token.
+model SmartBrewInstagramCredential {
+  id                String    @id @default("smartbrew")
+  accountId         String?
+  metaSubjectIdHash String?
+  encryptedToken    String?
+  expiresAt         DateTime?
+  authorizedAt      DateTime?
+  lastRefreshAt     DateTime?
+  lastRefreshError  String?
+  refreshLeaseUntil DateTime?
+  updatedAt         DateTime  @updatedAt
+}
+
+model SmartBrewInstagramOAuthState {
+  stateHash   String   @id
+  sessionHash String
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
 model InstagramAutomationRule {
   id              String              @id @default(cuid())
   connectionId    String

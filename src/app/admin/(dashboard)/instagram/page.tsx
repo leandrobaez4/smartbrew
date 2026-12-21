@@ -1,22 +1,68 @@
 import { portalDb, requireAdmin } from '@/lib/portal';
-import { hasAutomationScopes } from '@/lib/instagram-login';
+import { hasAutomationScopes, instagramLoginConfig } from '@/lib/instagram-login';
+import { getSmartBrewInstagramStatus } from '@/lib/smartbrew-instagram-credential';
 import InviteForm from './invite-form';
 import MetaReviewForm from './meta-review-form';
 import { revokeMember } from './actions';
+import { connectSmartBrewInstagram } from './smartbrew-actions';
 export const dynamic = 'force-dynamic';
-export default async function InstagramAdmin() {
-  await requireAdmin();
-  const members = await portalDb.portalMember.findMany({ select: { id: true, email: true, disabled: true, reviewExpiresAt: true, inviteExpiresAt: true, createdAt: true, connection: { select: { username: true, instagramId: true, expiresAt: true, updatedAt: true, grantedScopes: true, webhookSubscribed: true, automationEnabled: true, _count: { select: { rules: true } } } } }, orderBy: { createdAt: 'desc' } });
+
+const smartBrewMessages: Record<string, string> = {
+  connected: 'Cuenta de SmartBrew autorizada. El token se renovará automáticamente antes de su vencimiento.',
+  denied: 'No se autorizó Instagram. Podés volver a intentarlo.',
+  invalid_state: 'La solicitud de autorización venció o no pertenece a esta sesión. Iniciá una nueva conexión.',
+  wrong_account: 'Seleccioná la cuenta de Instagram configurada para SmartBrew.',
+  configuration: 'No se pudo iniciar la autorización. Revisá la configuración de Instagram en Vercel.',
+  permissions: 'Instagram debe conceder permisos de perfil, mensajes, comentarios y publicación. Autorizá nuevamente todos los permisos.',
+  revoked: 'Instagram revocó la autorización. Iniciá una nueva conexión.',
+  failed: 'No pudimos completar la autorización. Volvé a intentarlo.',
+};
+
+const smartBrewStatuses = {
+  legacy: 'Token de Vercel · requiere autorización para habilitar la renovación automática',
+  unconfigured: 'Sin credenciales',
+  active: 'Renovación automática habilitada',
+  expiring: 'Renovación pendiente',
+  expired: 'Vencido · volver a autorizar',
+  revoked: 'Revocado · volver a autorizar',
+};
+
+export default async function InstagramAdmin({ searchParams }: { searchParams: Promise<{ smartbrew?: string }> }) {
+  await requireAdmin('/admin/instagram');
+  const [members, smartBrewStatus, { smartbrew }] = await Promise.all([
+    portalDb.portalMember.findMany({ select: { id: true, email: true, disabled: true, reviewExpiresAt: true, inviteExpiresAt: true, createdAt: true, connection: { select: { username: true, instagramId: true, expiresAt: true, updatedAt: true, grantedScopes: true, webhookSubscribed: true, automationEnabled: true, _count: { select: { rules: true } } } } }, orderBy: { createdAt: 'desc' } }),
+    getSmartBrewInstagramStatus(),
+    searchParams,
+  ]);
+  let smartBrewConfigured = Boolean(/^\d+$/.test(process.env.INSTAGRAM_ACCOUNT_ID || ''));
+  try { instagramLoginConfig(); } catch { smartBrewConfigured = false; }
   const connected = members.filter(m => m.connection);
   const date = (value: Date) => new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }).format(value);
   return <section className="max-w-6xl space-y-6">
     <h1 className="text-2xl font-bold">Accesos a Instagram</h1>
+    <section className="border rounded-lg p-4 space-y-3" aria-labelledby="smartbrew-instagram-heading">
+      <h2 id="smartbrew-instagram-heading" className="text-xl font-semibold">Cuenta propia de SmartBrew</h2>
+      <p className="text-sm">Autorizá la cuenta que publica productos y responde mensajes desde SmartBrew. La renovación se ejecuta diariamente cuando faltan 14 días para el vencimiento.</p>
+      {smartbrew && Object.hasOwn(smartBrewMessages, smartbrew) && <p role="status" className="text-sm font-semibold">{smartBrewMessages[smartbrew]}</p>}
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <div><dt className="font-semibold">Estado</dt><dd>{smartBrewStatuses[smartBrewStatus.status]}</dd></div>
+        {smartBrewStatus.expiresAt && <div><dt className="font-semibold">Vencimiento</dt><dd>{date(smartBrewStatus.expiresAt)}</dd></div>}
+        {smartBrewStatus.lastRefreshAt && <div><dt className="font-semibold">Última renovación</dt><dd>{date(smartBrewStatus.lastRefreshAt)}</dd></div>}
+      </dl>
+      {smartBrewStatus.lastRefreshError && <p role="alert" className="text-sm">La última renovación falló. SmartBrew reintentará mientras la autorización siga vigente.</p>}
+      {!smartBrewConfigured && <p role="alert" className="text-sm">Falta completar la configuración de Instagram Login en el servidor.</p>}
+      <form action={connectSmartBrewInstagram}>
+        <button type="submit" disabled={!smartBrewConfigured} className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50">
+          {smartBrewStatus.status === 'legacy' || smartBrewStatus.status === 'unconfigured' ? 'Conectar Instagram de SmartBrew' : 'Volver a autorizar Instagram de SmartBrew'}
+        </button>
+      </form>
+    </section>
     <p>Invitaciones al portal de automatizaciones de Instagram. Cada cliente configura las respuestas de su propia cuenta profesional.</p>
     <a className="underline" href="/portal/login">Abrir portal de invitados</a>
     <InviteForm />
     <MetaReviewForm />
     <h2 className="text-xl font-semibold">Cuentas de Instagram conectadas ({connected.length})</h2>
-    <p className="text-sm">Conexiones guardadas en el portal. El vencimiento no verifica si Meta revocó el permiso. No incluye la cuenta del bot configurada por variables de entorno.</p>
+    <p className="text-sm">Conexiones guardadas en el portal. El vencimiento no verifica si Meta revocó el permiso.</p>
     {connected.length === 0 ? <p>Todavía no hay cuentas conectadas mediante el portal.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead><tr>{['Usuario del portal', 'Instagram', 'ID de Instagram', 'Estado del token', 'Permisos', 'Recepción', 'Automatización', 'Reglas', 'Última actualización', 'Vencimiento'].map(label => <th key={label} className="p-3 border-b">{label}</th>)}</tr></thead>
       <tbody>{connected.map(m => <tr key={m.id}>

@@ -69,6 +69,15 @@ eventos antiguos (30 días), desactiva conexiones vencidas y recupera eventos
 pendientes. Ante un envío sin resultado confirmado, se registra incertidumbre y
 no se repite la petición a Meta. Verificar que el cron esté activo tras desplegar.
 
+La cuenta propia de SmartBrew se administra desde `/admin/instagram`. Una
+autorización inicial de Instagram Login habilita mensajes, comentarios y
+publicaciones para el ID reservado en `INSTAGRAM_ACCOUNT_ID`. El token se guarda
+cifrado y el cron diario lo renueva cuando quedan 14 días de vigencia. El bot y
+las publicaciones consultan esa credencial; la cuenta sigue reservada para el
+administrador. Si vence o se revoca, el panel indica que hay que autorizarla
+otra vez. La firma de imágenes tiene su propia clave estable, independiente de
+las renovaciones del token.
+
 Invitar dos correos de prueba desde `/admin/instagram`. Activar las invitaciones
 y conectar dos cuentas profesionales propias diferentes de la cuenta reservada
 del bot. Para pruebas antes de Advanced Access, asignar los roles de prueba

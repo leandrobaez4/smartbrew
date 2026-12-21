@@ -2,12 +2,20 @@ import { portalDb } from '@/lib/portal';
 import { openToken, sealToken } from '@/lib/portal-crypto';
 import { refreshInstagramAccessToken } from '@/lib/instagram-login';
 import { enqueueInstagramAutomationEvent } from '@/lib/queue/instagram-automation';
+import { refreshSmartBrewInstagramCredential } from '@/lib/smartbrew-instagram-credential';
 
 const DAY = 24 * 60 * 60 * 1000;
 const RETENTION_DAYS = 30;
 const BATCH = 20;
 
 export async function maintainInstagramAutomations(now = new Date()) {
+  const smartBrewRefresh = await refreshSmartBrewInstagramCredential(now).catch(() => 'failed' as const);
+  if (smartBrewRefresh === 'failed' || smartBrewRefresh === 'expired') {
+    console.warn('[Instagram maintenance] SmartBrew credential', { status: smartBrewRefresh });
+  } else {
+    console.info('[Instagram maintenance] SmartBrew credential', { status: smartBrewRefresh });
+  }
+  await portalDb.smartBrewInstagramOAuthState.deleteMany({ where: { expiresAt: { lte: now } } });
   const retentionCutoff = new Date(now.getTime() - RETENTION_DAYS * DAY);
   const staleClaim = new Date(now.getTime() - 10 * 60 * 1000);
 
@@ -88,5 +96,5 @@ export async function maintainInstagramAutomations(now = new Date()) {
     try { await enqueueInstagramAutomationEvent(event.id); requeued++; }
     catch { requeueFailed++; }
   }));
-  return { uncertain: uncertain.count, uncertainPublic: uncertainPublic.count, removed: removed.count, elapsed: elapsed.count, expired: expired.count, refreshed, refreshFailed, requeued, requeueFailed };
+  return { smartBrewRefresh, uncertain: uncertain.count, uncertainPublic: uncertainPublic.count, removed: removed.count, elapsed: elapsed.count, expired: expired.count, refreshed, refreshFailed, requeued, requeueFailed };
 }

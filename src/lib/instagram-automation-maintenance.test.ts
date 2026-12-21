@@ -3,15 +3,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   updateEvents: vi.fn(), deleteEvents: vi.fn(), findEvents: vi.fn(),
   updateConnections: vi.fn(), findConnections: vi.fn(), refresh: vi.fn(),
-  open: vi.fn(), seal: vi.fn(), enqueue: vi.fn(),
+  open: vi.fn(), seal: vi.fn(), enqueue: vi.fn(), refreshSmartBrew: vi.fn(), deleteOAuthStates: vi.fn(),
 }));
 vi.mock('@/lib/portal', () => ({ portalDb: {
   instagramAutomationEvent: { updateMany: mocks.updateEvents, deleteMany: mocks.deleteEvents, findMany: mocks.findEvents },
   instagramConnection: { updateMany: mocks.updateConnections, findMany: mocks.findConnections },
+  smartBrewInstagramOAuthState: { deleteMany: mocks.deleteOAuthStates },
 } }));
 vi.mock('@/lib/portal-crypto', () => ({ openToken: mocks.open, sealToken: mocks.seal }));
 vi.mock('@/lib/instagram-login', () => ({ refreshInstagramAccessToken: mocks.refresh }));
 vi.mock('@/lib/queue/instagram-automation', () => ({ enqueueInstagramAutomationEvent: mocks.enqueue }));
+vi.mock('@/lib/smartbrew-instagram-credential', () => ({ refreshSmartBrewInstagramCredential: mocks.refreshSmartBrew }));
 
 import { maintainInstagramAutomations } from './instagram-automation-maintenance';
 
@@ -23,6 +25,8 @@ beforeEach(() => {
   mocks.updateConnections.mockResolvedValue({ count: 1 });
   mocks.findConnections.mockResolvedValue([]);
   mocks.findEvents.mockResolvedValue([]);
+  mocks.refreshSmartBrew.mockResolvedValue('not_due');
+  mocks.deleteOAuthStates.mockResolvedValue({ count: 0 });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -49,4 +53,13 @@ it('renews only the exact credential generation that was read and keeps an activ
   expect(mocks.seal).toHaveBeenCalledExactlyOnceWith('freshA', 'member-A');
   expect(mocks.updateConnections).toHaveBeenCalledWith({ where: expect.objectContaining({ id: 'A', memberId: 'member-A', authorizedAt, encryptedToken: 'cipherA' }), data: { encryptedToken: 'newCipherA', expiresAt } });
   expect(mocks.updateConnections).toHaveBeenCalledTimes(2);
+});
+
+it('includes the reserved account in daily maintenance and isolates its failures', async () => {
+  mocks.refreshSmartBrew.mockResolvedValue('refreshed');
+  await expect(maintainInstagramAutomations(now)).resolves.toMatchObject({ smartBrewRefresh: 'refreshed' });
+  expect(mocks.refreshSmartBrew).toHaveBeenCalledWith(now);
+  expect(mocks.deleteOAuthStates).toHaveBeenCalledWith({ where: { expiresAt: { lte: now } } });
+  mocks.refreshSmartBrew.mockRejectedValue(new Error('provider failure'));
+  await expect(maintainInstagramAutomations(now)).resolves.toMatchObject({ smartBrewRefresh: 'failed', removed: 2 });
 });

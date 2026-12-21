@@ -4,10 +4,19 @@ import { guardInstagramOAuthCompletion, InstagramAuthorizationRevokedError } fro
 import { hashSecret, randomSecret, sealToken } from '@/lib/portal-crypto';
 import { exchangeInstagramCode, instagramLoginConfig, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
 import { instagramSubjectHash } from '../../../../lib/instagram-signed-request';
+import { completeSmartBrewInstagramAuthorization } from '@/lib/smartbrew-instagram-oauth';
 
 export async function GET(request: NextRequest) {
   let origin: string;
   try { origin = instagramLoginConfig().origin; } catch { return new NextResponse('Instagram login is not configured', { status: 503 }); }
+  const state = request.nextUrl.searchParams.get('state') || '';
+  if (state.startsWith('sb-')) {
+    const status = await completeSmartBrewInstagramAuthorization(request.nextUrl.searchParams);
+    const response = NextResponse.redirect(`${origin}/admin/instagram?smartbrew=${status}`);
+    response.headers.set('Cache-Control', 'no-store');
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    return response;
+  }
   const back = (status: string) => {
     const response = NextResponse.redirect(`${origin}/portal/instagram?status=${status}`);
     response.headers.set('Cache-Control', 'no-store');
@@ -15,7 +24,6 @@ export async function GET(request: NextRequest) {
     return response;
   };
   const session = await portalSession();
-  const state = request.nextUrl.searchParams.get('state') || '';
   if (!session || !session.oauthExpiresAt || !/^[a-f0-9]{64}$/.test(state)) return back('invalid_state');
   const oauthStartedAt = new Date(session.oauthExpiresAt.getTime() - INSTAGRAM_OAUTH_STATE_TTL_MS);
   // Bind to the logged-in browser AND consume once, before exchanging the code.

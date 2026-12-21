@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { authorizationUrl, exchangeInstagramCode, hasAutomationScopes, instagramProfile, refreshInstagramAccessToken } from './instagram-login';
+import { authorizationUrl, exchangeInstagramCode, hasAutomationScopes, instagramProfile, refreshInstagramAccessToken, smartBrewAuthorizationUrl } from './instagram-login';
 beforeEach(() => {
   vi.stubEnv('INSTAGRAM_OAUTH_CLIENT_ID', '123');
   vi.stubEnv('INSTAGRAM_OAUTH_CLIENT_SECRET', 'private-secret');
@@ -20,6 +20,14 @@ it('requests the three automation permissions and uses a fixed redirect without 
 it('requests publishing only when explicitly enabled for the review portal', () => {
   const url = new URL(authorizationUrl('nonce', true));
   expect(url.searchParams.get('scope')).toBe('instagram_business_basic,instagram_business_content_publish');
+  expect(url.toString()).not.toContain('private-secret');
+});
+
+it('requests all four permissions for the existing SmartBrew account using the registered callback', () => {
+  const url = new URL(smartBrewAuthorizationUrl('sb-nonce'));
+  expect(url.searchParams.get('scope')).toBe('instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments,instagram_business_content_publish');
+  expect(url.searchParams.get('redirect_uri')).toBe('https://www.smartbrew.tech/api/instagram/callback');
+  expect(url.searchParams.get('state')).toBe('sb-nonce');
   expect(url.toString()).not.toContain('private-secret');
 });
 it('exchanges code server-side and gets profile from Instagram, never Facebook', async () => {

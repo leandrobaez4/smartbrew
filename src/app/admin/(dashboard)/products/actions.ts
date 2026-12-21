@@ -128,7 +128,7 @@ export async function unpublishFromInstagramAction(productIds: string[]) {
 export async function verifyInstagramPublicationAction(productId: string) {
   try {
     await requireAdmin();
-    const c = config();
+    const c = await config();
     const publications = await prisma.publication.findMany({ where: { draft: { productId }, platform: 'INSTAGRAM', deletedAt: null, status: 'PUBLISHED' } });
     if (!publications.length) throw new PublicationError('No hay publicaciones confirmadas para verificar.');
     for (const pub of publications) {

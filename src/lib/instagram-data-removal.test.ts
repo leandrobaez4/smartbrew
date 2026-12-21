@@ -14,7 +14,9 @@ const m = vi.hoisted(() => ({
   receiptUpsert: vi.fn(),
   receiptUpdate: vi.fn(),
   receiptFind: vi.fn(),
+  revokeSmartBrew: vi.fn(),
 }));
+vi.mock('./smartbrew-instagram-credential', () => ({ revokeSmartBrewInstagramCredential: m.revokeSmartBrew }));
 
 vi.mock('@/lib/portal', () => ({
   portalDb: {
@@ -61,6 +63,7 @@ beforeEach(() => {
   m.guardUpdate.mockResolvedValue({});
   m.receiptUpsert.mockResolvedValue({ confirmationCode, matchedData: null, completedAt: null });
   m.receiptUpdate.mockResolvedValue({});
+  m.revokeSmartBrew.mockResolvedValue(0);
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -192,6 +195,15 @@ it('remains successful when the subject has no stored data', async () => {
   expect(m.deleteSessions).not.toHaveBeenCalled();
   expect(m.deleteConnection).not.toHaveBeenCalled();
   expect(m.disableMember).not.toHaveBeenCalled();
+});
+
+it('includes the reserved SmartBrew credential in signed deletion callbacks', async () => {
+  m.connection.mockResolvedValue(null);
+  m.review.mockResolvedValue([]);
+  m.revokeSmartBrew.mockResolvedValue(1);
+  expect(await removeInstagramData(subjectId, 'delete', context)).toMatchObject({ matched: true });
+  expect(m.revokeSmartBrew).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^[a-f0-9]{64}$/), revokedAt);
+  expect(m.receiptUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ matchedData: true }) }));
 });
 
 it('reads persisted status without depending on the rotatable Meta app secret', async () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('@/lib/instagram-publish', async () => await import('../../../../lib/instagram-publish'));
-const m = vi.hoisted(() => ({ auth: vi.fn(), transaction: vi.fn(), lock: vi.fn(), product: vi.fn(), active: vi.fn(), draft: vi.fn(), create: vi.fn(), update: vi.fn(), list: vi.fn(), meta: vi.fn(), audit: vi.fn(), wait: vi.fn(), containerStatus: vi.fn() }));
+const m = vi.hoisted(() => ({ auth: vi.fn(), transaction: vi.fn(), lock: vi.fn(), product: vi.fn(), active: vi.fn(), draft: vi.fn(), create: vi.fn(), update: vi.fn(), list: vi.fn(), meta: vi.fn(), audit: vi.fn(), wait: vi.fn(), containerStatus: vi.fn(), credential: vi.fn() }));
 vi.mock('@prisma/client', () => ({ PrismaClient: class {
   $transaction = m.transaction;
   publication = { update: m.update, findMany: m.list };
@@ -10,7 +10,9 @@ vi.mock('@/lib/logger', () => ({ logSystemEvent: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/meta-api', async () => ({ ...await import('../../../../lib/meta-api'), requestMeta: m.meta }));
 vi.mock('@/lib/instagram-container', async () => ({ ...await import('../../../../lib/instagram-container'), waitForInstagramContainer: m.wait, getInstagramContainerStatus: m.containerStatus }));
+vi.mock('@/lib/smartbrew-instagram-credential', () => ({ getSmartBrewInstagramCredential: m.credential, SmartBrewInstagramCredentialError: class SmartBrewInstagramCredentialError extends Error {} }));
 import { InstagramContainerError } from '../../../../lib/instagram-container';
+import { signInstagramImage } from '../../../../lib/instagram-image';
 import { MetaApiError } from '@/lib/meta-api';
 import { inspectFacebookInstagramAction, publishToInstagramAction, unpublishFromInstagramAction, verifyInstagramPublicationAction, reconcileInstagramPublicationAction, resumeInstagramPublicationAction } from './actions';
 import { runPublicationAction } from '../../../../lib/publication-client';
@@ -18,6 +20,8 @@ import { runPublicationAction } from '../../../../lib/publication-client';
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('INSTAGRAM_ACCESS_TOKEN', 'test-token'); vi.stubEnv('INSTAGRAM_ACCOUNT_ID', '123');
+  vi.stubEnv('INSTAGRAM_IMAGE_PROXY_SECRET', '');
+  m.credential.mockResolvedValue({ token: 'test-token', managed: false });
   vi.stubEnv('META_GRAPH_API_BASE_URL', 'https://graph.instagram.com'); vi.stubEnv('META_GRAPH_API_VERSION', 'v21.0');
   vi.stubEnv('APP_URL', 'https://www.smartbrew.tech'); vi.stubEnv('INSTAGRAM_IMAGE_ALLOWED_HOSTS', 'example.org');
   vi.stubEnv('INSTAGRAM_DELETE_FACEBOOK_ACCESS_TOKEN', '');
@@ -56,6 +60,23 @@ it('publishes all unique images as one ordered carousel, with caption on the par
   expect(m.meta.mock.calls[4][2].body.get('creation_id')).toBe('100');
   expect(m.wait.mock.calls.map(call => call[2])).toEqual(['11', '12', '13', '100']);
   expect(m.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PUBLISHED', externalMediaId: '200' }) }));
+});
+it('publishes through Instagram Login with the renewable token and preserves the image proxy signature', async () => {
+  vi.stubEnv('META_GRAPH_API_BASE_URL', 'https://graph.facebook.com');
+  vi.stubEnv('INSTAGRAM_OAUTH_API_VERSION', 'v26.0');
+  m.credential.mockResolvedValue({ token: 'managed-token', managed: true });
+  expect((await publishToInstagramAction(['product'])).success).toBe(true);
+  expect(m.meta).toHaveBeenCalledWith(expect.any(String), 'https://graph.instagram.com/v26.0/123/media', expect.objectContaining({ headers: { Authorization: 'Bearer managed-token' } }));
+  expect(m.wait).toHaveBeenCalledWith('https://graph.instagram.com/v26.0', 'managed-token', '111', expect.any(Number));
+  const signedImage = new URL(m.meta.mock.calls[0][2].body.get('image_url'));
+  expect(signedImage.searchParams.get('sig')).toBe(signInstagramImage('https://example.org/image.jpg', 'test-token'));
+});
+
+it('fails before claiming a publication when the managed credential is unavailable', async () => {
+  m.credential.mockRejectedValue(new Error('Reconectar Instagram'));
+  expect((await publishToInstagramAction(['product'])).success).toBe(false);
+  expect(m.transaction).not.toHaveBeenCalled();
+  expect(m.meta).not.toHaveBeenCalled();
 });
 it('does not publish an incomplete carousel if a child fails', async () => {
   m.product.mockResolvedValue({ id: 'product', affiliateUrl: 'https://example.org/product', primaryImageUrl: 'https://example.org/a.jpg', imageUrls: ['https://example.org/b.jpg'] });

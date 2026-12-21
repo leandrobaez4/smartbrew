@@ -1,4 +1,4 @@
-import { normalizeInstagramImage, isAllowedInstagramImageSource, verifyInstagramImageSignature } from '../../../../lib/instagram-image';
+import { normalizeInstagramImage, isAllowedInstagramImageSource, verifyInstagramImageSignature, instagramImageProxySecret } from '../../../../lib/instagram-image';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const sourceUrl = requestUrl.searchParams.get('url') || '';
   const signature = requestUrl.searchParams.get('sig') || '';
-  const secret = process.env.INSTAGRAM_IMAGE_PROXY_SECRET || process.env.INSTAGRAM_ACCESS_TOKEN || '';
+  const secret = instagramImageProxySecret();
 
   if (!secret) return errorResponse('Servicio de imágenes no configurado.', 503);
   if (!isAllowedInstagramImageSource(sourceUrl)) return errorResponse('Origen de imagen no permitido.', 400);

@@ -4,22 +4,24 @@ import { logSystemEvent } from '@/lib/logger';
 import { MetaApiError, requestMeta } from '@/lib/meta-api';
 import { getInstagramContainerStatus, InstagramContainerError, waitForInstagramContainer } from '@/lib/instagram-container';
 import { mergeProductImages } from './product-gallery';
-import { buildInstagramImageUrl } from './instagram-image';
+import { buildInstagramImageUrl, instagramImageProxySecret } from './instagram-image';
+import { getSmartBrewInstagramCredential, SmartBrewInstagramCredentialError } from '@/lib/smartbrew-instagram-credential';
 
 const prisma = new PrismaClient();
 export class PublicationError extends Error {}
-export const errorMessage = (e: unknown) => e instanceof PublicationError || e instanceof MetaApiError || e instanceof InstagramContainerError
+export const errorMessage = (e: unknown) => e instanceof PublicationError || e instanceof MetaApiError || e instanceof InstagramContainerError || e instanceof SmartBrewInstagramCredentialError
   ? e.message : 'No se pudo completar la operación. Revisá el estado antes de reintentar.';
-export function config() {
-  const token = process.env.INSTAGRAM_ACCESS_TOKEN;
+export async function config() {
+  const { token, managed } = await getSmartBrewInstagramCredential();
   const accountId = process.env.INSTAGRAM_ACCOUNT_ID;
-  const base = (process.env.META_GRAPH_API_BASE_URL || 'https://graph.instagram.com').replace(/\/$/, '');
-  const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
+  const base = managed ? 'https://graph.instagram.com' : (process.env.META_GRAPH_API_BASE_URL || 'https://graph.instagram.com').replace(/\/$/, '');
+  const version = managed ? process.env.INSTAGRAM_OAUTH_API_VERSION || 'v21.0' : process.env.META_GRAPH_API_VERSION || 'v21.0';
   const appUrl = process.env.APP_URL;
-  if (!token || !accountId || !appUrl) throw new PublicationError('Faltan las credenciales de Instagram o APP_URL en el servidor.');
+  const imageSecret = instagramImageProxySecret();
+  if (!token || !accountId || !appUrl || !imageSecret) throw new PublicationError('Faltan las credenciales de Instagram, la firma de imágenes o APP_URL en el servidor.');
   if (!['https://graph.instagram.com', 'https://graph.facebook.com'].includes(base) || !/^v\d+\.0$/.test(version) || !/^\d+$/.test(accountId)) throw new PublicationError('Configuración de Instagram inválida.');
   if (new URL(appUrl).protocol !== 'https:') throw new PublicationError('APP_URL debe usar HTTPS para publicar imágenes en Instagram.');
-  return { token, accountId, appUrl, imageSecret: process.env.INSTAGRAM_IMAGE_PROXY_SECRET || token, root: `${base}/${version}` };
+  return { token, accountId, appUrl, imageSecret, root: `${base}/${version}` };
 }
 export function mediaId(data: { id?: unknown; success?: unknown } | null) {
   if (!data || data.success === false || typeof data.id !== 'string' || !/^\d+$/.test(data.id)) throw new PublicationError('Instagram no confirmó un ID válido. No se considera publicado.');
@@ -31,7 +33,7 @@ export function refresh(id: string) {
 
 type InstagramMedia = { id?: unknown; caption?: unknown; permalink?: unknown; timestamp?: unknown };
 
-async function findPublishedMedia(c: ReturnType<typeof config>, affiliateUrl: string | null, createdAt: Date) {
+async function findPublishedMedia(c: Awaited<ReturnType<typeof config>>, affiliateUrl: string | null, createdAt: Date) {
   if (!affiliateUrl) return null;
   const response = await requestMeta<{ data?: InstagramMedia[] }>(
     'buscar publicación existente en Instagram',
@@ -48,7 +50,7 @@ async function findPublishedMedia(c: ReturnType<typeof config>, affiliateUrl: st
   return candidates.sort((a, b) => a.timestamp - b.timestamp)[0] || null;
 }
 export async function publishOne(productId: string) {
-  const c = config();
+  const c = await config();
   // Serialize durable claims across Vercel instances, without holding a lock during HTTP calls.
   const claim = await prisma.$transaction(async tx => {
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Product" WHERE id = ${productId} FOR UPDATE`;
@@ -144,7 +146,7 @@ export async function publishOne(productId: string) {
 }
 
 export async function resumeInstagramPublication(productId: string, publicationId: string) {
-  const c = config();
+  const c = await config();
   const claim = await prisma.$transaction(async tx => {
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Product" WHERE id = ${productId} FOR UPDATE`;
     if (!rows.length) throw new PublicationError('Producto no encontrado.');

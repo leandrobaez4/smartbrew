@@ -3,12 +3,20 @@ import { logSystemEvent } from '@/lib/logger';
 import { getMetaErrorDetails, requestMeta } from '@/lib/meta-api';
 import { productUrl } from './product-url';
 import { isInstagramInfoRequest } from './instagram-keywords';
+import { getSmartBrewInstagramCredential } from './smartbrew-instagram-credential';
 
 const prisma = new PrismaClient();
 
-const baseUrl = process.env.META_GRAPH_API_BASE_URL || 'https://graph.facebook.com';
-const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
-const token = process.env.INSTAGRAM_ACCESS_TOKEN;
+async function graphConfig() {
+  const { token, managed } = await getSmartBrewInstagramCredential();
+  const base = managed ? 'https://graph.instagram.com' : (process.env.META_GRAPH_API_BASE_URL || 'https://graph.facebook.com').replace(/\/$/, '');
+  const version = managed ? process.env.INSTAGRAM_OAUTH_API_VERSION || 'v21.0' : process.env.META_GRAPH_API_VERSION || 'v21.0';
+  const accountId = process.env.INSTAGRAM_ACCOUNT_ID || 'me';
+  if (!token || !['https://graph.instagram.com', 'https://graph.facebook.com'].includes(base) || !/^v\d+\.0$/.test(version) || !/^(?:\d+|me)$/.test(accountId)) {
+    throw new Error('Configuración de Instagram inválida. Revisá la conexión de SmartBrew.');
+  }
+  return { token, root: `${base}/${version}`, accountId };
+}
 
 type InstagramCommentChange = {
   value?: {
@@ -46,11 +54,11 @@ async function findProductForMedia(mediaId: string) {
 
   // Las publicaciones conciliadas pueden recibir comentarios antes de que el mediaId
   // quede asociado localmente. En ese caso recuperamos el afiliado desde su caption.
-  if (!token) return null;
   try {
+    const { token, root } = await graphConfig();
     const media = await requestMeta<{ caption?: unknown }>(
       'obtener publicación de Instagram para resolver el producto',
-      `${baseUrl}/${version}/${mediaId}?fields=caption`,
+      `${root}/${mediaId}?fields=caption`,
       { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
     );
     const urls = captionUrls(media?.caption);
@@ -66,12 +74,8 @@ async function findProductForMedia(mediaId: string) {
  * Envía una respuesta privada (Private Reply) por DM a un comentario en Instagram
  */
 export async function sendInstagramPrivateReply(commentId: string, text: string) {
-  if (!token) {
-    throw new Error('Falta INSTAGRAM_ACCESS_TOKEN en las variables de entorno');
-  }
-
-  const accountId = process.env.INSTAGRAM_ACCOUNT_ID || 'me';
-  const url = `${baseUrl}/${version}/${accountId}/messages`;
+  const { token, root, accountId } = await graphConfig();
+  const url = `${root}/${accountId}/messages`;
   return requestMeta<{ id?: string }>('enviar respuesta privada a comentario', url, {
     method: 'POST',
     headers: {
@@ -93,12 +97,8 @@ export async function sendInstagramPrivateReply(commentId: string, text: string)
  * Envía un mensaje directo (DM) a un usuario por su ID de Instagram
  */
 export async function sendInstagramDirectMessage(recipientId: string, text: string) {
-  if (!token) {
-    throw new Error('Falta INSTAGRAM_ACCESS_TOKEN en las variables de entorno');
-  }
-
-  const accountId = process.env.INSTAGRAM_ACCOUNT_ID || 'me';
-  const url = `${baseUrl}/${version}/${accountId}/messages`;
+  const { token, root, accountId } = await graphConfig();
+  const url = `${root}/${accountId}/messages`;
   return requestMeta<{ message_id?: string }>('enviar mensaje directo', url, {
     method: 'POST',
     headers: {
@@ -120,11 +120,8 @@ export async function sendInstagramDirectMessage(recipientId: string, text: stri
  * Responde públicamente a un comentario de Instagram (ej: "¡Te envié el link por privado! 📩")
  */
 export async function sendInstagramPublicCommentReply(commentId: string, text: string) {
-  if (!token) {
-    throw new Error('Falta INSTAGRAM_ACCESS_TOKEN en las variables de entorno');
-  }
-
-  const url = `${baseUrl}/${version}/${commentId}/replies`;
+  const { token, root } = await graphConfig();
+  const url = `${root}/${commentId}/replies`;
   return requestMeta<{ id?: string }>('responder públicamente un comentario', url, {
     method: 'POST',
     headers: {

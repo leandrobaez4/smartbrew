@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import {
   buildInstagramImageUrl,
+  instagramImageProxySecret,
   isAllowedInstagramImageSource,
   normalizeInstagramImage,
   signInstagramImage,
@@ -29,6 +30,21 @@ describe('Instagram image proxy', () => {
     expect(verifyInstagramImageSignature(source, signature, 'other-secret')).toBe(false);
     expect(result.toString()).not.toContain('secret');
     expect(signature).toBe(signInstagramImage(source, 'secret'));
+  });
+
+  it('retains the existing image signing key and derives one for installations without a static token', () => {
+    const encryptionKey = 'a'.repeat(64);
+    vi.stubEnv('INSTAGRAM_TOKEN_ENCRYPTION_KEY', encryptionKey);
+    vi.stubEnv('INSTAGRAM_ACCESS_TOKEN', 'legacy-token');
+    vi.stubEnv('INSTAGRAM_IMAGE_PROXY_SECRET', 'dedicated-secret');
+    expect(instagramImageProxySecret()).toBe('dedicated-secret');
+    vi.stubEnv('INSTAGRAM_IMAGE_PROXY_SECRET', '');
+    expect(instagramImageProxySecret()).toBe('legacy-token');
+    vi.stubEnv('INSTAGRAM_ACCESS_TOKEN', '');
+    const derived = instagramImageProxySecret();
+    expect(derived).toMatch(/^[a-f0-9]{64}$/);
+    expect(derived).not.toBe(encryptionKey);
+    expect(instagramImageProxySecret()).toBe(derived);
   });
 
   it('normalizes an extreme portrait into a square JPEG accepted by Instagram', async () => {

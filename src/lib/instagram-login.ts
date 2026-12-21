@@ -25,9 +25,17 @@ export function instagramLoginConfig() {
 }
 
 export function authorizationUrl(state: string, reviewPublishing = false) {
+  const scopes = reviewPublishing ? [INSTAGRAM_BASIC_SCOPE, INSTAGRAM_PUBLISH_SCOPE] : INSTAGRAM_AUTOMATION_SCOPES;
+  return scopedAuthorizationUrl(state, scopes);
+}
+
+export function smartBrewAuthorizationUrl(state: string) {
+  return scopedAuthorizationUrl(state, [...INSTAGRAM_AUTOMATION_SCOPES, INSTAGRAM_PUBLISH_SCOPE]);
+}
+
+function scopedAuthorizationUrl(state: string, scopes: readonly string[]) {
   const config = instagramLoginConfig();
   const url = new URL('https://www.instagram.com/oauth/authorize');
-  const scopes = reviewPublishing ? [INSTAGRAM_BASIC_SCOPE, INSTAGRAM_PUBLISH_SCOPE] : INSTAGRAM_AUTOMATION_SCOPES;
   url.search = new URLSearchParams({ client_id: config.clientId, redirect_uri: config.redirectUri, response_type: 'code', scope: scopes.join(','), state, enable_fb_login: '0', force_reauth: 'true' }).toString();
   return url.toString();
 }
