@@ -11,7 +11,7 @@ export default function DisconnectForm({ connectionId, username, version }: { co
     <button type="button" className={button} aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(true)}>Desconectar Instagram</button>
     {expanded && <form id={panelId} action={action} className="rounded-lg border border-red-800 p-4 space-y-4" aria-label={`Confirmar desconexión de @${username}`}>
       <h3 className="font-semibold">¿Desconectar @{username} de SmartBrew?</h3>
-      <p>Se eliminarán la conexión y el token guardado en este portal. Conservás tu usuario de SmartBrew y podés volver a conectar Instagram.</p>
+      <p>Se eliminarán la conexión, el token, las reglas y el historial de actividad guardados para esta cuenta. Se detendrán las nuevas respuestas automáticas. Conservás tu usuario de SmartBrew y podés volver a conectar Instagram.</p>
       <p>No elimina tu cuenta de Instagram ni retira la autorización que Meta recuerda. Tampoco cancela suscripciones ni modifica el bot de producción.</p>
       <input type="hidden" name="connectionId" value={connectionId} />
       <input type="hidden" name="version" value={version} />

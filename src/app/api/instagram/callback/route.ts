@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { portalDb, portalSession } from '@/lib/portal';
+import { guardInstagramOAuthCompletion, InstagramAuthorizationRevokedError } from '@/lib/instagram-authorization-guard';
 import { hashSecret, randomSecret, sealToken } from '@/lib/portal-crypto';
-import { exchangeInstagramCode, instagramLoginConfig, instagramProfile } from '@/lib/instagram-login';
+import { exchangeInstagramCode, instagramLoginConfig, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
+import { instagramSubjectHash } from '../../../../lib/instagram-signed-request';
 
 export async function GET(request: NextRequest) {
   let origin: string;
@@ -14,7 +16,8 @@ export async function GET(request: NextRequest) {
   };
   const session = await portalSession();
   const state = request.nextUrl.searchParams.get('state') || '';
-  if (!session || !/^[a-f0-9]{64}$/.test(state)) return back('invalid_state');
+  if (!session || !session.oauthExpiresAt || !/^[a-f0-9]{64}$/.test(state)) return back('invalid_state');
+  const oauthStartedAt = new Date(session.oauthExpiresAt.getTime() - INSTAGRAM_OAUTH_STATE_TTL_MS);
   // Bind to the logged-in browser AND consume once, before exchanging the code.
   const pending = hashSecret(randomSecret());
   const used = await portalDb.portalSession.updateMany({ where: { tokenHash: session.tokenHash, oauthStateHash: hashSecret(state), oauthExpiresAt: { gt: new Date() } }, data: { oauthStateHash: pending } });
@@ -25,18 +28,38 @@ export async function GET(request: NextRequest) {
   try {
     const token = await exchangeInstagramCode(code);
     const profile = await instagramProfile(token.token);
-    // Prevent a reviewer from linking the existing environment-backed production account.
-    if (profile.user_id === process.env.INSTAGRAM_ACCOUNT_ID) return back('reserved');
+    if (token.subjectId && token.subjectId !== profile.id) return back('failed');
+    // Prevent a portal member from linking an environment-backed production account.
+    const reservedAccounts = [process.env.INSTAGRAM_ACCOUNT_ID, process.env.INSTAGRAM_DELETE_FACEBOOK_ACCOUNT_ID];
+    if (reservedAccounts.includes(profile.user_id) || reservedAccounts.includes(profile.id) || profile.username.toLowerCase() === 'smartbrewmrl') return back('reserved');
     const encryptedToken = sealToken(token.token, session.memberId);
+    const metaSubjectIdHash = instagramSubjectHash(profile.id);
     await portalDb.$transaction(async tx => {
+      await guardInstagramOAuthCompletion(tx, profile.id, oauthStartedAt);
       // Serialize with member revocation, and re-check session after the network calls.
       const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { disabled: false } });
       if (!active.count) throw new Error('Member disabled');
       // Lock and consume the in-flight attempt. Disconnect/logout/new login can cancel it.
       const completed = await tx.portalSession.updateMany({ where: { tokenHash: session.tokenHash, oauthStateHash: pending, oauthExpiresAt: { gt: new Date() }, expiresAt: { gt: new Date() } }, data: { oauthStateHash: null, oauthExpiresAt: null } });
       if (!completed.count) throw new Error('Connection cancelled');
-      await tx.instagramConnection.upsert({ where: { memberId: session.memberId }, create: { memberId: session.memberId, instagramId: profile.user_id, username: profile.username, encryptedToken, expiresAt: token.expiresAt }, update: { instagramId: profile.user_id, username: profile.username, encryptedToken, expiresAt: token.expiresAt } });
+      const previous = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, instagramId: true, metaSubjectIdHash: true, authorizedAt: true } });
+      // Reject callbacks from an older authorization on another session. Even
+      // if the account has changed, its rules and history must stay isolated.
+      if (previous && previous.authorizedAt >= oauthStartedAt) throw new Error('Authorization superseded');
+      if (previous && (previous.instagramId !== profile.user_id || previous.metaSubjectIdHash !== metaSubjectIdHash)) {
+        await tx.instagramConnection.delete({ where: { id: previous.id } });
+      }
+      const credentials = {
+        instagramId: profile.user_id, metaSubjectIdHash, username: profile.username,
+        encryptedToken, expiresAt: token.expiresAt, authorizedAt: oauthStartedAt,
+        grantedScopes: token.grantedScopes, webhookSubscribed: false, automationEnabled: false,
+      };
+      await tx.instagramConnection.upsert({
+        where: { memberId: session.memberId },
+        create: { memberId: session.memberId, ...credentials },
+        update: credentials,
+      });
     });
     return back('connected');
-  } catch { return back('failed'); }
+  } catch (error) { return back(error instanceof InstagramAuthorizationRevokedError ? 'revoked' : 'failed'); }
 }

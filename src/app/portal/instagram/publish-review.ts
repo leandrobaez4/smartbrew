@@ -6,6 +6,7 @@ import { instagramLoginConfig, instagramProfile } from '@/lib/instagram-login';
 import { MetaApiError, requestMeta } from '@/lib/meta-api';
 import { waitForInstagramContainer } from '@/lib/instagram-container';
 import { REVIEW_CAPTION, REVIEW_IMAGE_PATH } from '@/lib/review-publication-content';
+import { instagramSubjectHash } from '../../../lib/instagram-signed-request';
 
 const reserved = (id: string, username: string) => [process.env.INSTAGRAM_ACCOUNT_ID, process.env.INSTAGRAM_DELETE_FACEBOOK_ACCOUNT_ID].includes(id) || username.toLowerCase() === 'smartbrewmrl';
 function validId(value: unknown): value is string { return typeof value === 'string' && /^\d+$/.test(value); }
@@ -28,14 +29,14 @@ export async function publishReviewPhoto(_state: { message: string }, form: Form
       const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, reviewTokenHash: { not: null }, reviewExpiresAt: { gt: new Date() } }, data: { disabled: false } });
       if (!active.count) throw Error('Inactive review');
       const connection = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId } });
-      if (!connection || connection.id !== connectionId || connection.updatedAt.toISOString() !== version || connection.expiresAt <= new Date() || !validId(connection.instagramId) || reserved(connection.instagramId, connection.username)) throw Error('Invalid connection');
-      await tx.reviewPublication.create({ data: { memberId: session.memberId, instagramId: connection.instagramId } });
+      if (!connection || connection.id !== connectionId || connection.updatedAt.toISOString() !== version || connection.expiresAt <= new Date() || !validId(connection.instagramId) || !connection.metaSubjectIdHash || !connection.grantedScopes.includes('instagram_business_content_publish') || reserved(connection.instagramId, connection.username)) throw Error('Invalid connection');
+      await tx.reviewPublication.create({ data: { memberId: session.memberId, instagramId: connection.instagramId, metaSubjectIdHash: connection.metaSubjectIdHash, authorizationStartedAt: connection.authorizedAt } });
       return connection;
     });
     claimed = true;
     const token = openToken(connection.encryptedToken, session.memberId);
     const profile = await instagramProfile(token);
-    if (profile.user_id !== connection.instagramId || reserved(profile.user_id, profile.username)) throw Error('Account mismatch');
+    if (profile.user_id !== connection.instagramId || instagramSubjectHash(profile.id) !== connection.metaSubjectIdHash || reserved(profile.user_id, profile.username)) throw Error('Account mismatch');
     const root = `https://graph.instagram.com/${c.version}`;
     const init = () => ({ method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' as const, signal: AbortSignal.timeout(15000) });
     const container = await requestMeta<{ id?: string }>('crear foto de revisión', `${root}/${connection.instagramId}/media`, {

@@ -1,74 +1,26 @@
 'use server';
 
-import { PrismaClient } from '@prisma/client';
-import { revalidatePath } from 'next/cache';
-import { enqueueInstagramJob } from '@/lib/queue/instagram-queue';
-
-const prisma = new PrismaClient();
+import { requireAdmin } from '@/lib/portal';
+import { parseInstagramAutomationEvents } from '@/lib/instagram-automation-events';
 
 /**
  * Simula la llegada de un comentario de un usuario en un posteo de Instagram
  */
 export async function simulateInstagramCommentAction() {
-  try {
-    // Buscamos una publicación real en la base de datos para simular sobre ella
-    const publication = await prisma.publication.findFirst({
-      where: { platform: 'INSTAGRAM' },
-      include: { draft: { include: { product: true } } }
-    });
-
-    const mediaId = publication?.externalMediaId || '17971150559948307';
-    const productTitle = publication?.draft?.product?.title || 'Producto de Prueba';
-
-    const testCommentEvent = {
-      id: `sim_comment_${Date.now()}`,
-      text: '¡Hola! Quiero el link por favor 🔥',
-      from: {
-        id: 'sim_user_999',
-        username: 'cliente_interesado'
-      },
-      media: {
-        id: mediaId
-      }
-    };
-
-    const result = await enqueueInstagramJob('comment', testCommentEvent);
-    revalidatePath('/admin/logs');
-
-    return { 
-      success: true, 
-      message: `Comentario simulado en "${productTitle}" encolado con éxito via ${result.driver.toUpperCase()}.`,
-      result 
-    };
-  } catch (error: any) {
-    return { success: false, message: error.message };
-  }
+  await requireAdmin();
+  const events = parseInstagramAutomationEvents({ object: 'instagram', entry: [{
+    id: '100', time: Date.now(), changes: [{ field: 'comments', value: { id: '300', text: 'INFO', from: { id: '200' }, media: { id: '400' } } }],
+  }] });
+  return { success: events.length === 1, message: events.length === 1 ? 'Comentario de prueba validado localmente. No se realizó ningún envío.' : 'La estructura del comentario no fue válida.' };
 }
 
 /**
  * Simula la llegada de un mensaje directo (DM) enviado a @smartbrew
  */
 export async function simulateInstagramDmAction() {
-  try {
-    const testDmEvent = {
-      sender: { id: 'sim_user_888' },
-      recipient: { id: process.env.INSTAGRAM_ACCOUNT_ID || '17841437788327754' },
-      timestamp: Date.now(),
-      message: {
-        mid: `sim_mid_${Date.now()}`,
-        text: '¡Hola! ¿Tienen ofertas o recomendaciones de cafeteras y gadgets?'
-      }
-    };
-
-    const result = await enqueueInstagramJob('dm', testDmEvent);
-    revalidatePath('/admin/logs');
-
-    return { 
-      success: true, 
-      message: `DM simulado ("¿Tienen ofertas...?") encolado con éxito via ${result.driver.toUpperCase()}.`,
-      result 
-    };
-  } catch (error: any) {
-    return { success: false, message: error.message };
-  }
+  await requireAdmin();
+  const events = parseInstagramAutomationEvents({ object: 'instagram', entry: [{ id: '100', messaging: [{
+    sender: { id: '200' }, recipient: { id: '100' }, timestamp: Date.now(), message: { mid: 'test_message', text: 'INFO' },
+  }] }] });
+  return { success: events.length === 1, message: events.length === 1 ? 'DM de prueba validado localmente. No se realizó ningún envío.' : 'La estructura del DM no fue válida.' };
 }

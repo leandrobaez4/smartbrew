@@ -3,15 +3,37 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { portalDb, requirePortal, endPortalSession } from '@/lib/portal';
 import { hashSecret, randomSecret, openToken } from '@/lib/portal-crypto';
-import { authorizationUrl, instagramProfile } from '@/lib/instagram-login';
+import { authorizationUrl, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
+import { instagramSubjectHash } from '../../../lib/instagram-signed-request';
 
-export async function connectInstagram() {
+async function beginInstagramAuthorization(reviewPublishing: boolean, form: FormData) {
   const session = await requirePortal();
+  if (reviewPublishing && (!session.member.reviewExpiresAt || !session.member.reviewTokenHash)) {
+    redirect('/portal/instagram?status=configuration');
+  }
   const state = randomSecret();
   let url: string;
-  try { url = authorizationUrl(state, Boolean(session.member.reviewExpiresAt)); } catch { redirect('/portal/instagram?status=configuration'); }
-  await portalDb.portalSession.update({ where: { tokenHash: session.tokenHash }, data: { oauthStateHash: hashSecret(state), oauthExpiresAt: new Date(Date.now() + 10 * 60000) } });
+  try { url = authorizationUrl(state, reviewPublishing); } catch { redirect('/portal/instagram?status=configuration'); }
+  const started = await portalDb.$transaction(async tx => {
+    const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { loginAttempts: { increment: 0 } } });
+    if (!active.count) return false;
+    const current = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, updatedAt: true } });
+    if (current && (form.get('confirm') !== 'yes' || form.get('connectionId') !== current.id || form.get('version') !== current.updatedAt.toISOString())) return false;
+    if (!current && form.get('connectionId')) return false;
+    const updated = await tx.portalSession.updateMany({ where: { tokenHash: session.tokenHash, memberId: session.memberId, expiresAt: { gt: new Date() } }, data: { oauthStateHash: hashSecret(state), oauthExpiresAt: new Date(Date.now() + INSTAGRAM_OAUTH_STATE_TTL_MS) } });
+    if (current && updated.count) await tx.instagramConnection.update({ where: { id: current.id }, data: { automationEnabled: false } });
+    return Boolean(updated.count);
+  });
+  if (!started) redirect('/portal/instagram?status=authorization_changed');
   redirect(url);
+}
+
+export async function connectInstagram(form: FormData) {
+  return beginInstagramAuthorization(false, form);
+}
+
+export async function connectInstagramReviewPublishing(form: FormData) {
+  return beginInstagramAuthorization(true, form);
 }
 
 export async function refreshProfile() {
@@ -21,7 +43,9 @@ export async function refreshProfile() {
   try {
     const profile = await instagramProfile(openToken(connection.encryptedToken, session.memberId));
     if (profile.user_id !== connection.instagramId) throw new Error('Account mismatch');
-    await portalDb.instagramConnection.updateMany({ where: { memberId: session.memberId, id: connection.id, encryptedToken: connection.encryptedToken }, data: { username: profile.username } });
+    const metaSubjectIdHash = instagramSubjectHash(profile.id);
+    if (connection.metaSubjectIdHash && connection.metaSubjectIdHash !== metaSubjectIdHash) throw new Error('Subject mismatch');
+    await portalDb.instagramConnection.updateMany({ where: { memberId: session.memberId, id: connection.id, encryptedToken: connection.encryptedToken }, data: { username: profile.username, metaSubjectIdHash } });
   } catch { redirect('/portal/instagram?status=reconnect'); }
   redirect('/portal/instagram?status=refreshed');
 }

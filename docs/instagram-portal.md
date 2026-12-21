@@ -1,5 +1,9 @@
 # Portal de Instagram: primera etapa de Basic
 
+> La primera etapa descrita en este documento es histórica. El alcance, los
+> permisos y la configuración del MVP multicliente de mensajes y comentarios
+> están en [instagram-messaging-review.md](instagram-messaging-review.md).
+
 ## Alcance
 
 Accesos por invitación creados en `/admin/instagram`; activación y login en

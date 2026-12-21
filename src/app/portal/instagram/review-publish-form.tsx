@@ -10,7 +10,7 @@ export default function ReviewPublishForm({ connectionId, version, username, blo
     <p>Publicará una foto real en <strong>@{username}</strong>, no en la cuenta de SmartBrew. Solo se permite un intento por acceso para evitar duplicados.</p>
     <img src={REVIEW_IMAGE_PATH} alt="Imagen de SmartBrew que se publicará como prueba" width={256} height={256} className="rounded" />
     <p className="text-sm whitespace-pre-wrap">{REVIEW_CAPTION}</p>
-    <p>Antes de probar, pulsá «Volver a autorizar Instagram» y aceptá el permiso de publicación. No basta con el permiso de perfil otorgado anteriormente.</p>
+    <p>Antes de probar, pulsá «Autorizar publicación de prueba» y aceptá el permiso de publicación.</p>
     <form action={action} className="space-y-3">
       <input type="hidden" name="connectionId" value={connectionId} /><input type="hidden" name="version" value={version} />
       <label className="block"><input type="checkbox" name="confirm" value="yes" required disabled={pending || blocked} /> Confirmo publicar esta imagen y este texto en @{username}.</label>

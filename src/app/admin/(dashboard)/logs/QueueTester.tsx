@@ -50,10 +50,10 @@ export default function QueueTester() {
         <div>
           <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
             <Play size={16} className="text-blue-600 dark:text-blue-400" />
-            Simulador de Pruebas de la Cola (Comment-to-DM)
+            Validación local de eventos de Instagram
           </h3>
           <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 max-w-xl">
-            Permite probar el circuito completo (disparo, encolado en QStash/DB, retardo de 2s y envío del link de afiliado) de forma inmediata desde el panel autenticado.
+            Comprueba la estructura de comentarios y DMs de prueba. Para comprobar un envío real, usá una cuenta de Instagram autorizada.
           </p>
         </div>
 
@@ -68,7 +68,7 @@ export default function QueueTester() {
             ) : (
               <MessageCircle size={14} className="text-pink-600" />
             )}
-            Simular Comentario ("Quiero")
+            Validar comentario ("INFO")
           </button>
 
           <button
@@ -81,7 +81,7 @@ export default function QueueTester() {
             ) : (
               <MessageSquare size={14} className="text-indigo-600" />
             )}
-            Simular Mensaje Directo (DM)
+            Validar mensaje directo (DM)
           </button>
         </div>
       </div>

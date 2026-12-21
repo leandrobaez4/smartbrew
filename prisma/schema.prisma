@@ -347,25 +347,99 @@ model PortalSession {
 }
 
 model InstagramConnection {
-  id             String       @id @default(cuid())
-  memberId       String       @unique
-  member         PortalMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  instagramId    String       @unique
-  username       String
-  encryptedToken String
-  expiresAt      DateTime
-  updatedAt      DateTime     @updatedAt
+  id                String       @id @default(cuid())
+  memberId          String       @unique
+  member            PortalMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  instagramId       String       @unique
+  metaSubjectIdHash String       @unique
+  username          String
+  encryptedToken    String
+  expiresAt         DateTime
+  authorizedAt      DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  grantedScopes     String[]     @default([])
+  webhookSubscribed Boolean      @default(false)
+  automationEnabled Boolean      @default(false)
+  rules             InstagramAutomationRule[]
+  events            InstagramAutomationEvent[]
+}
+
+model InstagramAutomationRule {
+  id              String              @id @default(cuid())
+  connectionId    String
+  connection      InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  kind            String
+  keyword         String
+  responseText    String
+  publicReplyText String?
+  enabled         Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@unique([connectionId, kind, keyword])
+}
+
+model InstagramAutomationEvent {
+  id                String              @id @default(cuid())
+  connectionId      String
+  connection        InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  kind              String
+  externalId        String
+  authorizationAt   DateTime
+  senderId          String?
+  mediaId           String?
+  text              String?
+  occurredAt        DateTime
+  status            String              @default("QUEUED")
+  responseText      String?
+  messageId         String?
+  publicReplyStatus String?
+  errorCode         String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([connectionId, kind, externalId])
+  @@index([connectionId, createdAt])
+  @@index([createdAt])
+  @@index([status, updatedAt])
+  @@index([status, occurredAt])
+}
+
+// Serializes OAuth completion with Meta revocation/deletion callbacks without
+// storing the raw Instagram app-scoped subject ID.
+model InstagramAuthorizationGuard {
+  metaSubjectIdHash String    @id
+  revokedAt         DateTime?
+  reason            String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+// Contains no Instagram identifier. It keeps Meta's confirmation URL durable
+// across app-secret rotations and makes retries of the same deletion request
+// return the same status code.
+model InstagramDataDeletionReceipt {
+  requestHash      String    @id
+  confirmationCode String    @unique
+  matchedData      Boolean?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 }
 
 // Separate from production products/publications. One durable attempt per review access.
 model ReviewPublication {
-  memberId    String   @id
-  instagramId String
-  status      String   @default("PROCESSING")
-  containerId String?
-  mediaId     String?
-  message     String?
-  createdAt   DateTime @default(now())
+  memberId               String    @id
+  instagramId            String
+  metaSubjectIdHash      String
+  authorizationStartedAt DateTime
+  status                 String    @default("PROCESSING")
+  containerId            String?
+  mediaId                String?
+  message                String?
+  createdAt              DateTime  @default(now())
+
+  @@index([metaSubjectIdHash])
 }
 
 model Product {

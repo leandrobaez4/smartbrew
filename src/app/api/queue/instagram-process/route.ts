@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Receiver } from '@upstash/qstash';
 import { processInstagramComment, processInstagramDirectMessage } from '@/lib/instagram-bot';
-import { InstagramJobPayload } from '@/lib/queue/instagram-queue';
+import { legacyInstagramJob } from '@/lib/queue/instagram-queue';
 import { getMetaErrorDetails } from '@/lib/meta-api';
 import { logSystemEvent } from '@/lib/logger';
 
@@ -15,43 +15,33 @@ export async function POST(request: NextRequest) {
   try {
     const rawBody = await request.text();
 
-    // Verificación de firma criptográfica de QStash (si están configuradas las claves)
+    // Mandatory authentication even when deployment is misconfigured.
     const currentSigningKey = process.env.QSTASH_CURRENT_SIGNING_KEY;
     const nextSigningKey = process.env.QSTASH_NEXT_SIGNING_KEY;
-
-    if (currentSigningKey && nextSigningKey) {
-      const signature = request.headers.get('upstash-signature');
-      if (!signature) {
-        return NextResponse.json({ error: 'Falta encabezado de firma upstash-signature' }, { status: 401 });
-      }
-
-      const receiver = new Receiver({
-        currentSigningKey,
-        nextSigningKey,
-      });
-
-      const isValid = await receiver.verify({
+    if (!currentSigningKey || !nextSigningKey) return NextResponse.json({ error: 'Queue not configured' }, { status: 503 });
+    if (Buffer.byteLength(rawBody, 'utf8') > 262144) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    const signature = request.headers.get('upstash-signature');
+    if (!signature) return NextResponse.json({ error: 'Forbidden' }, { status: 401 });
+    try {
+      const isValid = await new Receiver({ currentSigningKey, nextSigningKey }).verify({
         signature,
         body: rawBody,
         url: request.url,
       });
+      if (!isValid) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    } catch { return NextResponse.json({ error: 'Forbidden' }, { status: 403 }); }
 
-      if (!isValid) {
-        console.warn('[Queue Consumer] Firma de QStash inválida rechazada.');
-        return NextResponse.json({ error: 'Firma de QStash inválida' }, { status: 403 });
-      }
-    }
-
-    const payload: InstagramJobPayload = JSON.parse(rawBody);
+    let parsed: unknown;
+    try { parsed = JSON.parse(rawBody); } catch { return NextResponse.json({ error: 'Invalid payload' }, { status: 400 }); }
+    const payload = legacyInstagramJob(parsed);
+    if (!payload) return NextResponse.json({ error: 'Invalid or expired legacy payload' }, { status: 400 });
 
     console.log(`[Queue Consumer] Procesando tarea de cola tipo "${payload.type}" recibida.`);
 
     if (payload.type === 'comment') {
       await processInstagramComment(payload.data);
-    } else if (payload.type === 'dm') {
-      await processInstagramDirectMessage(payload.data);
     } else {
-      console.warn(`[Queue Consumer] Tipo de tarea desconocido: ${payload.type}`);
+      await processInstagramDirectMessage(payload.data);
     }
 
     return NextResponse.json({ 

@@ -28,6 +28,13 @@ const sections = [
           error y registros de actividad. No solicitamos contraseñas de Instagram ni
           datos de pago.
         </p>
+        <p>
+          Los negocios invitados al portal proporcionan su correo electrónico, una
+          contraseña protegida mediante hash y los datos de la cuenta profesional
+          que autorizan en Instagram. Guardamos cifrado el token de autorización
+          de esa cuenta. También guardamos las reglas de respuesta que configura
+          el negocio.
+        </p>
       </>
     ),
   },
@@ -41,6 +48,8 @@ const sections = [
           <li>detectar comentarios o mensajes que soliciten información;</li>
           <li>identificar el producto relacionado con una publicación;</li>
           <li>responder por Instagram con información y enlaces solicitados;</li>
+          <li>ejecutar las respuestas que cada negocio configura para su propia cuenta profesional;</li>
+          <li>permitir al negocio atender manualmente mensajes entrantes y consultar el resultado de sus respuestas;</li>
           <li>administrar publicaciones y moderar interacciones;</li>
           <li>diagnosticar errores, prevenir abusos y mantener la seguridad.</li>
         </ul>
@@ -56,11 +65,14 @@ const sections = [
     title: "3. Integración con Meta e Instagram",
     content: (
       <p>
-        SmartBrew utiliza la API de Instagram proporcionada por Meta para publicar
-        contenido, recibir eventos de comentarios y mensajes, y responder a esas
-        interacciones. El uso de Instagram también está sujeto a las condiciones y
-        políticas de privacidad de Meta. Solo accedemos a los permisos necesarios
-        para estas funciones.
+        SmartBrew utiliza la API oficial de Instagram para publicar contenido,
+        recibir eventos de comentarios y mensajes y responder a esas interacciones.
+        El negocio que conecta una cuenta elige y autoriza las funciones utilizadas.
+        Las reglas automatizadas responden a mensajes o comentarios iniciados por
+        usuarios de Instagram; el negocio puede pausarlas y atender mensajes entrantes
+        personalmente. Cada negocio tiene acceso únicamente a la actividad de su
+        propia conexión. El uso de Instagram también está sujeto a las condiciones
+        y políticas de privacidad de Meta.
       </p>
     ),
   },
@@ -95,14 +107,25 @@ const sections = [
     id: "conservacion",
     title: "6. Conservación y seguridad",
     content: (
-      <p>
-        Conservamos los datos y registros durante el tiempo necesario para operar,
-        solucionar incidentes y cumplir obligaciones aplicables. Aplicamos medidas
-        técnicas y organizativas razonables para limitar el acceso, proteger las
-        credenciales y reducir el riesgo de pérdida, uso indebido o acceso no
-        autorizado. Ningún sistema conectado a internet puede garantizar seguridad
-        absoluta.
-      </p>
+      <>
+        <p>
+          Conservamos los datos y registros durante el tiempo necesario para operar,
+          solucionar incidentes y cumplir obligaciones aplicables. Aplicamos medidas
+          técnicas y organizativas razonables para limitar el acceso, proteger las
+          credenciales y reducir el riesgo de pérdida, uso indebido o acceso no
+          autorizado. Ningún sistema conectado a internet puede garantizar seguridad
+          absoluta.
+        </p>
+        <p>
+          Para el portal de automatización, conservamos los últimos 30 días de
+          actividad de mensajes, comentarios y resultados necesarios para que el
+          negocio consulte sus respuestas. Un proceso diario elimina los registros
+          vencidos. Los mensajes anulados dejan de estar disponibles para responder;
+          los datos de automatización vinculados a la conexión se eliminan al
+          desconectar o revocar el acceso. Los datos de cuenta y reglas se conservan
+          mientras la conexión siga vinculada al portal.
+        </p>
+      </>
     ),
   },
   {
@@ -132,6 +155,17 @@ const sections = [
           También podés retirar desde Instagram el acceso concedido a aplicaciones
           y sitios web. La revocación detiene el acceso futuro, pero no sustituye una
           solicitud de eliminación de información previamente almacenada.
+        </p>
+        <p>
+          Cuando solicitás la eliminación desde las opciones de Apps y sitios web de
+          Meta, SmartBrew procesa automáticamente los datos vinculados a esa conexión
+          y devuelve a Meta un código y un enlace para consultar el estado de la
+          solicitud. Se eliminan el token cifrado, las sesiones y los datos de prueba
+          vinculados a esa autorización, así como las reglas y la actividad de
+          automatización de la conexión eliminada. Conservamos únicamente registros técnicos
+          mínimos sin el identificador de Instagram en claro: un hash para impedir
+          que un callback antiguo afecte una autorización nueva y el comprobante
+          necesario para que el enlace de estado siga funcionando.
         </p>
       </>
     ),
@@ -194,7 +228,7 @@ export default function PrivacyPolicyPage() {
             protege información cuando usás nuestro sitio o interactuás con nuestras
             funciones conectadas a Instagram.
           </p>
-          <p className="legal-updated">Última actualización: 9 de septiembre de 2026</p>
+          <p className="legal-updated">Última actualización: 13 de noviembre de 2026</p>
         </div>
 
         <div className="legal-layout">
@@ -215,8 +249,8 @@ export default function PrivacyPolicyPage() {
               <p>
                 SmartBrew es el responsable del tratamiento descrito en esta
                 política. El servicio se opera desde Argentina y ofrece selección
-                de productos, contenidos y respuestas automatizadas relacionadas
-                con tecnología, gadgets y café.
+                de productos, contenidos y un portal de automatización de mensajes
+                y comentarios de Instagram para negocios invitados.
               </p>
             </section>
 
