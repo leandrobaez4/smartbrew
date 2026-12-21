@@ -7,7 +7,9 @@ Instagram. El negocio autoriza su cuenta, habilita la recepción de eventos y
 configura reglas independientes por palabra clave o frase. La automatización
 responde cuando alguien envía un DM o comenta una publicación propia con una
 coincidencia exacta o una variante reconocida de la regla. Por ejemplo, `info`
-reconoce `Info por favor`, variantes con letras repetidas como `infooooo` y las solicitudes de información del diccionario.
+reconoce `Info por favor`, abreviaturas como `inf` e `infs`, variantes con
+letras repetidas como `infooooo`, errores de escritura como `ifno` y consultas
+como `quiero saber más` o `¿cómo funciona?`.
 Las coincidencias exactas tienen prioridad, incluso cuando su regla está
 pausada. Las menciones incidentales y las solicitudes negativas no activan una
 regla por variante. El reconocimiento se realiza localmente, con un diccionario

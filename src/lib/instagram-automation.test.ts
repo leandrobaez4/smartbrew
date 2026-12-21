@@ -69,7 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-it.each(['Info por favor', 'infoooooo'])('isolates %s and the same event ID across two clients and deduplicates worker retries', async text => {
+it.each(['Info por favor', 'infoooooo', 'inf', 'infs', 'ifno', 'me pasas inf porfa'])('isolates %s and the same event ID across two clients and deduplicates worker retries', async text => {
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
   await ingestInstagramAutomationEvent(eventFor('202', { text }));
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
@@ -85,7 +85,7 @@ it.each(['Info por favor', 'infoooooo'])('isolates %s and the same event ID acro
   ]);
 });
 
-it.each(['info por favor', 'infoooooo'])('prioritizes exact rule %s and respects it when disabled', async text => {
+it.each(['info por favor', 'infoooooo', 'inf', 'infs', 'ifno'])('prioritizes exact rule %s and respects it when disabled', async text => {
   setRule('connectionA', 'DM', 'oferta exacta A', null, text);
   setRule('connectionB', 'DM', 'oferta exacta B', null, text, false);
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
@@ -99,7 +99,7 @@ it.each(['info por favor', 'infoooooo'])('prioritizes exact rule %s and respects
   expect(m.send.mock.calls).toEqual([['token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta exacta A']]);
 });
 
-it.each(['No quiero info por favor', 'La info es falsa'])('does not automate a negative or incidental request: %s', async text => {
+it.each(['No quiero info por favor', 'La info es falsa', 'no quiero infs', 'gracias por la inf', 'fin', 'influencer'])('does not automate a negative or incidental request: %s', async text => {
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
   expect(m.event.get(compound('connectionA', 'DM', 'same-message-id')).status).toBe('RECEIVED');
   expect(m.queue).not.toHaveBeenCalled();
@@ -140,12 +140,12 @@ it('retains an uncertain send and never retries it automatically', async () => {
   expect(m.send).toHaveBeenCalledTimes(1);
 });
 
-it('validates comment age and media ownership and records a public reply only after private send', async () => {
+it.each(['Info por favor', 'inf', 'infs', 'inof'])('validates comment %s age and media ownership and records a public reply only after private send', async text => {
   setRule('connectionA', 'COMMENT', 'link A', 'Te enviamos el link');
-  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401', text: 'Info por favor' }));
+  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401', text }));
   const id = compound('connectionA', 'COMMENT', '301');
   const fetchMock = vi.fn()
-    .mockResolvedValueOnce(Response.json({ id: '301', text: 'Info por favor', timestamp: now.toISOString(), media: { id: '401' }, from: { id: '999' } }))
+    .mockResolvedValueOnce(Response.json({ id: '301', text, timestamp: now.toISOString(), media: { id: '401' }, from: { id: '999' } }))
     .mockResolvedValueOnce(Response.json({ id: '401', owner: { id: '201' } }));
   vi.stubGlobal('fetch', fetchMock);
   expect(await processInstagramAutomationEvent(id)).toBe('SENT');

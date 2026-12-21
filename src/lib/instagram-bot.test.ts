@@ -23,12 +23,12 @@ it('allows an explicit production catalog override without a trailing slash', ()
   vi.stubEnv('INSTAGRAM_CATALOG_URL', 'https://smartbrew.tech/productos/');
   expect(instagramCatalogUrl()).toBe('https://smartbrew.tech/productos');
 });
-it.each(['quiero', 'precio', 'link', 'yo', 'no quiero info', 'gracias por la info', 'la info es incorrecta', '', '   '])('ignores comments that are not information requests: %s', async text => {
+it.each(['quiero', 'precio', 'link', 'yo', 'no quiero info', 'gracias por la info', 'la info es incorrecta', 'no quiero infs', 'gracias por la inf', 'fin', 'influencer', '', '   '])('ignores comments that are not information requests: %s', async text => {
   await processInstagramComment({ value: { id: 'comment', text, media: { id: 'media' }, from: { id: 'visitor' } } });
   expect(m.find).not.toHaveBeenCalled();
   expect(m.meta).not.toHaveBeenCalled();
 });
-it.each(['Info', 'INFO', ' info ', 'Info!', 'Info por favor', 'infoooooo', 'más info', '¿Me pasás información?', 'Hola, quisiera más información del producto, gracias'])('accepts natural information requests: %s', async text => {
+it.each(['Info', 'INFO', ' info ', 'Info!', 'Info por favor', 'infoooooo', 'más info', '¿Me pasás información?', 'Hola, quisiera más información del producto, gracias', 'inf', 'infs', 'ifno', 'me pasas inf porfa', 'quiero saber más'])('accepts natural information requests: %s', async text => {
   // The token is intentionally absent: matching must reach product lookup,
   // while this isolated test must never send a real message.
   m.find.mockRejectedValue(new Error('lookup reached'));
@@ -52,7 +52,7 @@ it('uses the current managed token for both comment replies and direct messages'
   ]);
 });
 
-it.each(['Info por favor', 'infoooooo'])('responds to %s with the linked product using managed credentials', async text => {
+it.each(['Info por favor', 'infoooooo', 'inf', 'infs', 'inof'])('responds to %s with the linked product using managed credentials', async text => {
   vi.stubEnv('INSTAGRAM_ACCOUNT_ID', '123');
   vi.stubEnv('INSTAGRAM_OAUTH_API_VERSION', 'v26.0');
   m.find.mockResolvedValue({ draft: { product: { id: 'cafetera', title: 'Cafetera Smart', affiliateUrl: 'https://meli.la/oferta' } } });
