@@ -28,7 +28,7 @@ it.each(['quiero', 'precio', 'link', 'yo', 'no quiero info', 'gracias por la inf
   expect(m.find).not.toHaveBeenCalled();
   expect(m.meta).not.toHaveBeenCalled();
 });
-it.each(['Info', 'INFO', ' info ', 'Info!', 'Info por favor', 'más info', '¿Me pasás información?', 'Hola, quisiera más información del producto, gracias'])('accepts natural information requests: %s', async text => {
+it.each(['Info', 'INFO', ' info ', 'Info!', 'Info por favor', 'infoooooo', 'más info', '¿Me pasás información?', 'Hola, quisiera más información del producto, gracias'])('accepts natural information requests: %s', async text => {
   // The token is intentionally absent: matching must reach product lookup,
   // while this isolated test must never send a real message.
   m.find.mockRejectedValue(new Error('lookup reached'));
@@ -52,12 +52,12 @@ it('uses the current managed token for both comment replies and direct messages'
   ]);
 });
 
-it('responds to a natural information request with the linked product using managed credentials', async () => {
+it.each(['Info por favor', 'infoooooo'])('responds to %s with the linked product using managed credentials', async text => {
   vi.stubEnv('INSTAGRAM_ACCOUNT_ID', '123');
   vi.stubEnv('INSTAGRAM_OAUTH_API_VERSION', 'v26.0');
   m.find.mockResolvedValue({ draft: { product: { id: 'cafetera', title: 'Cafetera Smart', affiliateUrl: 'https://meli.la/oferta' } } });
   m.credential.mockResolvedValue({ token: 'renewed-token', managed: true });
-  await processInstagramComment({ value: { id: '456', text: 'Info por favor', media: { id: '789' }, from: { id: '999', username: 'cafe' } } });
+  await processInstagramComment({ value: { id: '456', text, media: { id: '789' }, from: { id: '999', username: 'cafe' } } });
   expect(m.meta.mock.calls.map(call => [call[1], call[2].headers.Authorization])).toEqual([
     ['https://graph.instagram.com/v26.0/123/messages', 'Bearer renewed-token'],
     ['https://graph.instagram.com/v26.0/456/replies', 'Bearer renewed-token'],

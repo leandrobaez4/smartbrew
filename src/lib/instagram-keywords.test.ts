@@ -6,7 +6,8 @@ describe('Instagram request dictionary', () => {
     'INFO', 'Info por favor', '¿Info, porfa? 🙏', 'más información',
     'Hola, ¿me pasás info del producto, por favor?',
     'Buenas tardes, quisiera información sobre este producto, muchas gracias',
-    'Me podes mandar detalles', 'More info please', '¿INFORMACIÓN?'
+    'Me podes mandar detalles', 'More info please', '¿INFORMACIÓN?',
+    'infooooo', 'infoooooo', 'INFFFOOO por favor', '¿informacióóón?', 'me pasás infooooo del producto, porfa'
   ])('recognizes an information request: %s', text => {
     expect(isInstagramInfoRequest(text)).toBe(true);
   });
@@ -16,7 +17,8 @@ describe('Instagram request dictionary', () => {
     'gracias por la info', 'la info es incorrecta', 'tenés mala info',
     'excelente información', 'me gusta la información que subiste',
     'informática', 'informativo', 'infoextra', '#info', '@info', 'https://example.org/info',
-    'precio', 'link', 'hola', 'quiero', 'compré', 'gracias', ''
+    'precio', 'link', 'hola', 'quiero', 'compré', 'gracias', '',
+    'infoooooextra', 'gracias por la infooooo', 'no quiero infooooo', 'infooooo falsa', '#infooooo', '@infooooo'
   ])('does not interpret unrelated or negative text as a request: %s', text => {
     expect(isInstagramInfoRequest(text)).toBe(false);
   });
@@ -25,6 +27,7 @@ describe('Instagram request dictionary', () => {
     const candidates = instagramKeywordCandidates('  INFO por favor  ');
     expect(candidates.slice(0, 2)).toEqual(['info por favor', 'info']);
     expect(candidates).toContain('información');
+    expect(instagramKeywordCandidates('infooooo').slice(0, 2)).toEqual(['infooooo', 'info']);
   });
 
   it('allows common polite variants of custom keywords and retains accents', () => {
@@ -37,5 +40,7 @@ describe('Instagram request dictionary', () => {
     expect(instagramKeywordCandidates('¿Cuánto cuesta?')).toContain('precio');
     expect(instagramKeywordCandidates('precio por favor')).not.toContain('info');
     expect(instagramKeywordCandidates('link por favor')).not.toContain('info');
+    expect(instagramKeywordCandidates('preciooo')).toContain('precio');
+    expect(instagramKeywordCandidates('linkkk')).toContain('link');
   });
 });

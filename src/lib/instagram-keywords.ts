@@ -10,6 +10,7 @@ const requestGroups = [
 
 const foldAccents = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '');
 const collapseSpaces = (text: string) => text.replace(/\s+/gu, ' ').trim();
+const collapseRepeatedLetters = (text: string) => text.replace(/(\p{L})\1+/gu, '$1');
 
 const greetings = ['buenas tardes', 'buenas noches', 'buenos dias', 'buen dia', 'buenas', 'hola', 'hi', 'hello'];
 const courtesy = ['por favor', 'porfa', 'porfis', 'xfa', 'please', 'pls', 'plis', 'pf'];
@@ -79,8 +80,11 @@ export function instagramKeywordCandidates(text: string): string[] {
   // An unrelated phrase containing a keyword never generates that keyword.
   const core = foldAccents(request).replace(/^(?:el|la|los|las|un|una|the|some)\s+/u, '')
     .replace(/\s+(?:del producto|de (?:este|ese|el) producto|de (?:esto|eso)|sobre (?:este|ese|el) producto|sobre (?:esto|eso)|de la publicacion|de este post|about this product|of this product)$/u, '');
+  // Expressive spellings such as "infooooo" match only the known request
+  // dictionary. Custom rules and unrelated sentences retain their literal text.
+  const compactCore = collapseRepeatedLetters(core);
   for (const group of requestGroups) {
-    if (group.some(alias => foldAccents(alias) === core)) {
+    if (group.some(alias => collapseRepeatedLetters(foldAccents(alias)) === compactCore)) {
       for (const alias of group) candidates.add(alias);
       break;
     }

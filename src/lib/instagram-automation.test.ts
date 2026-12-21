@@ -69,8 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-it('isolates the same keyword and event ID across two clients and deduplicates worker retries', async () => {
-  const text = 'Info por favor';
+it.each(['Info por favor', 'infoooooo'])('isolates %s and the same event ID across two clients and deduplicates worker retries', async text => {
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
   await ingestInstagramAutomationEvent(eventFor('202', { text }));
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
@@ -86,10 +85,9 @@ it('isolates the same keyword and event ID across two clients and deduplicates w
   ]);
 });
 
-it('prioritizes exact rules and respects a disabled exact rule over a generic information rule', async () => {
-  setRule('connectionA', 'DM', 'oferta exacta A', null, 'info por favor');
-  setRule('connectionB', 'DM', 'oferta exacta B', null, 'info por favor', false);
-  const text = 'Info por favor';
+it.each(['info por favor', 'infoooooo'])('prioritizes exact rule %s and respects it when disabled', async text => {
+  setRule('connectionA', 'DM', 'oferta exacta A', null, text);
+  setRule('connectionB', 'DM', 'oferta exacta B', null, text, false);
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
   await ingestInstagramAutomationEvent(eventFor('202', { text }));
   const idA = compound('connectionA', 'DM', 'same-message-id');
