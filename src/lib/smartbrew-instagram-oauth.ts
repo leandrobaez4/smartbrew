@@ -45,6 +45,7 @@ export async function beginSmartBrewInstagramAuthorization() {
 export async function completeSmartBrewInstagramAuthorization(params: URLSearchParams) {
   const state = params.get('state') || '';
   if (!/^sb-[a-f0-9]{64}$/.test(state)) return 'invalid_state';
+  let stage = 'session';
   try {
     if (!await hasAdminApiSession()) return 'invalid_state';
     const jar = await cookies();
@@ -55,6 +56,7 @@ export async function completeSmartBrewInstagramAuthorization(params: URLSearchP
       path: '/api/instagram/callback', maxAge: 0,
     });
 
+    stage = 'consume_state';
     const stateHash = hashSecret(state);
     const sessionHash = hashSecret(session);
     const stored = await portalDb.smartBrewInstagramOAuthState.findUnique({ where: { stateHash } });
@@ -68,15 +70,23 @@ export async function completeSmartBrewInstagramAuthorization(params: URLSearchP
     const accountId = reservedAccountId();
     if (!accountId) return 'configuration';
 
+    stage = 'exchange_token';
     const token = await exchangeInstagramCode(code);
+    stage = 'profile';
     const profile = await instagramProfile(token.token);
-    if (token.subjectId && token.subjectId !== profile.id) return 'failed';
+    if (token.subjectId && token.subjectId !== profile.id) {
+      console.warn('[SmartBrew Instagram OAuth] authorization_failed', { stage: 'subject_mismatch' });
+      return 'failed';
+    }
     if (accountId !== profile.user_id) return 'wrong_account';
     if (!hasAutomationScopes(token.grantedScopes) || !token.grantedScopes.includes(INSTAGRAM_PUBLISH_SCOPE)) return 'permissions';
     if (!await hasAdminApiSession()) return 'invalid_state';
+    stage = 'save_credential';
     await saveSmartBrewInstagramCredential({ token: token.token, expiresAt: token.expiresAt, subjectId: profile.id, authorizedAt: stored.createdAt });
     return 'connected';
   } catch (error) {
+    // Never include raw provider errors, OAuth codes, token response bodies or Prisma arguments.
+    console.warn('[SmartBrew Instagram OAuth] authorization_failed', { stage, revoked: error instanceof InstagramAuthorizationRevokedError });
     return error instanceof InstagramAuthorizationRevokedError ? 'revoked' : 'failed';
   }
 }

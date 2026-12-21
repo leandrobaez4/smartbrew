@@ -43,6 +43,8 @@ it('exchanges code server-side and gets profile from Instagram, never Facebook',
   expect(hasAutomationScopes(result.grantedScopes)).toBe(true);
   expect(await instagramProfile(result.token)).toEqual({ id: '123', user_id: '12345', username: 'testbusiness' });
   expect(fetchMock.mock.calls[0][0]).toBe('https://api.instagram.com/oauth/access_token');
+  expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', body: expect.any(FormData) });
+  expect(Object.fromEntries(fetchMock.mock.calls[0][1].body.entries())).toEqual({ client_id: '123', client_secret: 'private-secret', grant_type: 'authorization_code', redirect_uri: 'https://www.smartbrew.tech/api/instagram/callback', code: 'code' });
   expect(fetchMock.mock.calls[2][0]).toContain('https://graph.instagram.com/');
 });
 
@@ -57,6 +59,26 @@ it('keeps the former flat token and profile response shapes compatible', async (
   expect(result.grantedScopes).toEqual([]);
   expect(hasAutomationScopes(result.grantedScopes)).toBe(false);
   expect((await instagramProfile('long')).id).toBe('123');
+});
+
+it('preserves the original digits of unquoted 17-digit Instagram IDs', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response('{"access_token":"short","user_id":17841401234567891,"permissions":["instagram_business_basic","instagram_business_manage_messages","instagram_business_manage_comments","instagram_business_content_publish"]}'))
+    .mockResolvedValueOnce(Response.json({ access_token: 'long', expires_in: 5184000 }))
+    .mockResolvedValueOnce(new Response('{"data":[{"id":17841401234567891,"user_id":17841437788327755,"username":"testbusiness"}]}'));
+  vi.stubGlobal('fetch', fetchMock);
+  const result = await exchangeInstagramCode('code');
+  expect(result.subjectId).toBe('17841401234567891');
+  expect(result.grantedScopes).toContain('instagram_business_content_publish');
+  expect(await instagramProfile('long')).toEqual({ id: '17841401234567891', user_id: '17841437788327755', username: 'testbusiness' });
+});
+
+it('accepts a safe integer ID and fails closed for an unsafe numeric ID without recoverable decimal digits', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ id: 123, user_id: 456, username: 'testbusiness' }))
+    .mockResolvedValueOnce(new Response('{"id":123,"user_id":1.7841437788327755e16,"username":"testbusiness"}')));
+  expect(await instagramProfile('token')).toEqual({ id: '123', user_id: '456', username: 'testbusiness' });
+  await expect(instagramProfile('token')).rejects.toMatchObject({ stage: 'profile', reason: 'invalid_response' });
 });
 
 it('accepts only the scopes actually granted in the token response', async () => {
@@ -80,6 +102,23 @@ it('refreshes the long-lived token using the Instagram refresh endpoint', async 
   expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now() + 50 * 86400000);
 });
 it('does not expose provider errors or secrets', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: { message: 'SECRET' } }, { status: 401 })));
-  await expect(instagramProfile('token')).rejects.toThrow('Instagram request failed');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: { message: 'SECRET', code: 190, error_subcode: 463, fbtrace_id: 'SECRET_TRACE' } }, { status: 401 })));
+    await expect(instagramProfile('token')).rejects.toMatchObject({ message: 'Instagram request failed', stage: 'profile', reason: 'http', httpStatus: 401, providerCode: 190, providerSubcode: 463 });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('[Instagram OAuth] request_failed', { stage: 'profile', reason: 'http', httpStatus: 401, providerCode: 190, providerSubcode: 463 });
+  } finally { warn.mockRestore(); }
+});
+
+it('distinguishes a malformed short token response from a long token exchange failure', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ access_token: 'SECRET', user_id: 'not-a-numeric-id' }] }))
+      .mockResolvedValueOnce(Response.json({ access_token: 'SHORT_SECRET', user_id: '123' }))
+      .mockResolvedValueOnce(Response.json({ error_type: 'OAuthException', code: 400, error_message: 'SECRET' }, { status: 400 })));
+    await expect(exchangeInstagramCode('code')).rejects.toMatchObject({ stage: 'short_token', reason: 'invalid_response' });
+    await expect(exchangeInstagramCode('code')).rejects.toMatchObject({ stage: 'long_token', reason: 'http', httpStatus: 400, providerCode: 400 });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET');
+  } finally { warn.mockRestore(); }
 });
