@@ -26,7 +26,7 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
   const suffix = randomUUID();
   const memberIds = [`test-A-${suffix}`, `test-B-${suffix}`];
   const accounts = ['100000000001', '100000000002'];
-  const text = 'INFO';
+  const text = 'Info por favor';
 
   beforeAll(() => {
     const url = new URL(testUrl!);

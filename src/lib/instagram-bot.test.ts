@@ -22,12 +22,12 @@ it('allows an explicit production catalog override without a trailing slash', ()
   vi.stubEnv('INSTAGRAM_CATALOG_URL', 'https://smartbrew.tech/productos/');
   expect(instagramCatalogUrl()).toBe('https://smartbrew.tech/productos');
 });
-it.each(['quiero', 'precio', 'link', 'yo', 'más info', 'Info!', '', '   '])('ignores non-exact Info comment %s', async text => {
+it.each(['quiero', 'precio', 'link', 'yo', 'no quiero info', 'gracias por la info', 'la info es incorrecta', '', '   '])('ignores comments that are not information requests: %s', async text => {
   await processInstagramComment({ value: { id: 'comment', text, media: { id: 'media' }, from: { id: 'visitor' } } });
   expect(m.find).not.toHaveBeenCalled();
   expect(m.meta).not.toHaveBeenCalled();
 });
-it.each(['Info', 'INFO', ' info '])('accepts normalized Info comment %s', async text => {
+it.each(['Info', 'INFO', ' info ', 'Info!', 'Info por favor', 'más info', '¿Me pasás información?', 'Hola, quisiera más información del producto, gracias'])('accepts natural information requests: %s', async text => {
   // The token is intentionally absent: matching must reach product lookup,
   // while this isolated test must never send a real message.
   m.find.mockRejectedValue(new Error('lookup reached'));

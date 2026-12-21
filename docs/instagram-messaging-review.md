@@ -4,8 +4,14 @@
 
 El portal admite negocios invitados, cada uno con una cuenta profesional de
 Instagram. El negocio autoriza su cuenta, habilita la recepción de eventos y
-configura reglas independientes por palabra clave. La automatización responde
-cuando alguien envía un DM o comenta una publicación propia con esa palabra.
+configura reglas independientes por palabra clave o frase. La automatización
+responde cuando alguien envía un DM o comenta una publicación propia con una
+coincidencia exacta o una variante reconocida de la regla. Por ejemplo, `info`
+reconoce `Info por favor` y las solicitudes de información del diccionario.
+Las coincidencias exactas tienen prioridad, incluso cuando su regla está
+pausada. Las menciones incidentales y las solicitudes negativas no activan una
+regla por variante. El reconocimiento se realiza localmente, con un diccionario
+de expresiones frecuentes.
 El negocio puede pausar las reglas y responder manualmente a DMs entrantes
 elegibles desde la actividad del portal. El historial identifica la cuenta,
 estado y resultado de cada envío.
@@ -72,11 +78,13 @@ correspondientes en Meta a las cuentas que autoricen la aplicación.
 
 1. Conectar ambas cuentas, comprobar el nombre de usuario y el ID de la cuenta;
    habilitar la recepción de mensajes y comentarios.
-2. Configurar una regla de DM con la misma palabra clave en los dos negocios y
-   respuestas distintas. Desde una tercera cuenta, iniciar un DM en cada uno;
-   cotejar el texto recibido en Instagram y el ID de mensaje en cada portal.
+2. Configurar una regla de DM con la palabra clave `info` en los dos negocios y
+   respuestas distintas. Desde una tercera cuenta, enviar `Info por favor` como
+   DM a cada uno; cotejar el texto recibido en Instagram y el ID de mensaje en
+   cada portal. Comprobar también la prioridad de una regla exacta frente a una
+   variante y que una solicitud negativa o incidental no dispare el envío.
 3. Configurar una regla de comentarios con `info`, una respuesta privada y,
-   si se activa, una confirmación pública. Comentar `INFO` en una publicación
+   si se activa, una confirmación pública. Comentar `Info por favor` en una publicación
    propia de la cuenta de prueba. Abrir el DM (puede estar en Solicitudes) y la
    publicación para verificar el resultado. Un comentario debe recibir solo una
    respuesta privada. Los comentarios sin coincidencia no disparan envíos.
@@ -118,15 +126,17 @@ the correct account for rules, incoming events and replies. Each business sees
 its own account and manages its own automation.
 
 **Manage Messages:** SmartBrew allows a connected business to configure keyword
-replies to incoming Instagram direct messages and to respond manually to an
+replies to incoming Instagram direct messages, including recognized variants of
+common requests, and to respond manually to an
 eligible incoming direct message from the portal. The business enables or pauses
 automation and can see the status of the reply. The integration responds to
 user-initiated interactions within the applicable messaging window. The portal
 does not initiate unsolicited conversations or send bulk messages.
 
 **Manage Comments:** SmartBrew lets the business set a comment keyword and a
-private reply for its own Instagram posts. When a person comments with the
-configured keyword, the service sends one private response to that comment and
+private reply for its own Instagram posts. When a person's comment matches the
+configured keyword or a recognized request variant, the service sends one private
+response to that comment and
 optionally acknowledges it publicly, as enabled by the business. A subsequent
 direct message is possible only after the person initiates or continues the
 conversation within the applicable messaging window.

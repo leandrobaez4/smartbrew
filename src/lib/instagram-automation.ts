@@ -4,6 +4,7 @@ import { openToken } from './portal-crypto';
 import { instagramLoginConfig } from './instagram-login';
 import { InstagramMessagingError, sendInstagramCommentReply, sendInstagramMessage } from './instagram-messaging-api';
 import { instagramAutomatedReply, instagramMessagingWindowOpen, normalizeInstagramKeyword, validInstagramAutomatedReplyText, validInstagramReplyText, type InstagramAutomationKind, type InstagramInboundEvent } from './instagram-automation-events';
+import { instagramKeywordCandidates } from './instagram-keywords';
 import { enqueueInstagramAutomationEvent, validInstagramAutomationEventId } from './queue/instagram-automation';
 
 const connectionInclude = { member: { select: { disabled: true, reviewExpiresAt: true, reviewTokenHash: true } } } as const;
@@ -33,9 +34,13 @@ async function lockActiveMember(tx: Prisma.TransactionClient, memberId: string) 
 
 function usableKind(kind: string): kind is InstagramAutomationKind { return kind === 'COMMENT' || kind === 'DM'; }
 
-function getRule(tx: Prisma.TransactionClient, connectionId: string, kind: InstagramAutomationKind, text: string | null) {
+async function getRule(tx: Prisma.TransactionClient, connectionId: string, kind: InstagramAutomationKind, text: string | null) {
   if (!text) return null;
-  return tx.instagramAutomationRule.findUnique({ where: { connectionId_kind_keyword: { connectionId, kind, keyword: normalizeInstagramKeyword(text) } } });
+  // The first configured match wins, including a deliberately disabled rule.
+  const candidates = instagramKeywordCandidates(text);
+  if (!candidates.length) return null;
+  const rules = await tx.instagramAutomationRule.findMany({ where: { connectionId, kind, keyword: { in: candidates } } });
+  return candidates.map(keyword => rules.find(rule => rule.keyword === keyword)).find(Boolean) ?? null;
 }
 
 function activeRule(rule: AutomationRule | null): rule is AutomationRule {
@@ -166,9 +171,9 @@ async function recheckClaim(claim: Claim, status: 'PROCESSING' | 'SENT') {
     current.connectionId !== claim.event.connectionId || current.connection.memberId !== claim.event.connection.memberId ||
     current.connection.instagramId !== claim.event.connection.instagramId || current.connection.encryptedToken !== claim.event.connection.encryptedToken) return null;
   if (claim.ruleId) {
-    if (!current.connection.automationEnabled) return null;
-    const rule = await portalDb.instagramAutomationRule.findFirst({ where: { id: claim.ruleId, connectionId: current.connectionId } });
-    if (!activeRule(rule) || rule.kind !== current.kind || !current.text || rule.keyword !== normalizeInstagramKeyword(current.text) || instagramAutomatedReply(rule.responseText) !== claim.responseText ||
+    if (!current.connection.automationEnabled || !usableKind(current.kind)) return null;
+    const rule = await getRule(portalDb, current.connectionId, current.kind, current.text);
+    if (!activeRule(rule) || rule.id !== claim.ruleId || instagramAutomatedReply(rule.responseText) !== claim.responseText ||
       (current.kind === 'COMMENT' && rule.publicReplyText !== claim.publicReplyText)) return null;
   }
   return current;

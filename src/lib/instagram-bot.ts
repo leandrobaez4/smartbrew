@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { logSystemEvent } from '@/lib/logger';
 import { getMetaErrorDetails, requestMeta } from '@/lib/meta-api';
 import { productUrl } from './product-url';
+import { isInstagramInfoRequest } from './instagram-keywords';
 
 const prisma = new PrismaClient();
 
@@ -154,8 +155,8 @@ export async function processInstagramComment(change: InstagramCommentChange) {
 
   console.log(`[IG Webhook] Comentario recibido de @${fromUsername}: "${commentText}" en media ${mediaId}`);
 
-  // Misma regla que Facebook: únicamente Info, sin distinguir mayúsculas.
-  if (commentText !== 'info') {
+  // Recognize information requests expressed in everyday language.
+  if (!isInstagramInfoRequest(commentText)) {
     console.log(`[IG Webhook] Comentario no coincide con palabras clave de activación.`);
     return;
   }

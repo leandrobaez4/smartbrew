@@ -37,7 +37,7 @@ export default function AutomationPanel({ connection, now }: { connection: Conne
 
     <section className={card} aria-labelledby="rules-heading">
       <h2 id="rules-heading" className="text-xl font-semibold">Reglas de respuesta</h2>
-      <p className="text-sm text-slate-300">Si un mensaje o comentario coincide exactamente con tu palabra clave (por ejemplo, «INFO» o «info»), SmartBrew envía tu respuesta configurada. Los comentarios pueden recibir también una respuesta pública opcional.</p>
+      <p className="text-sm text-slate-300">SmartBrew reconoce las palabras clave y sus variantes habituales, como «Info por favor» para una regla de «info». Prioriza las coincidencias exactas y evita responder a menciones incidentales. Los comentarios pueden recibir también una respuesta pública opcional.</p>
       {connection.rules.length === 0 && <p className="rounded-lg bg-slate-950 p-3 text-sm text-slate-400">Todavía no creaste reglas.</p>}
       {connection.rules.map(rule => {
         const ruleProps = { ...rule, version: rule.updatedAt.toISOString() };

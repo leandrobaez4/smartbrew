@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
     portalMember: { updateMany: vi.fn() },
     instagramConnection: { findUnique: vi.fn() },
     instagramAutomationEvent: { findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() },
-    instagramAutomationRule: { findUnique: vi.fn(), findFirst: vi.fn() },
+    instagramAutomationRule: { findMany: vi.fn() },
   },
 }));
 vi.mock('./portal', () => ({ portalDb: { ...m.tx, $transaction: (operation: any) => operation(m.tx) } }));
@@ -32,8 +32,8 @@ const eventFor = (accountId: string, overrides: Partial<InstagramInboundEvent> =
   accountId, kind: 'DM', externalId: 'same-message-id', senderId: '999', mediaId: null, text: ' INFO ', occurredAt: now, deleted: false, ...overrides,
 });
 const compound = (connectionId: string, kind: string, externalId: string) => `${connectionId}:${kind}:${externalId}`;
-function setRule(connectionId: string, kind: string, responseText: string, publicReplyText: string | null = null) {
-  m.rule.set(compound(connectionId, kind, 'info'), { id: `rule-${connectionId}-${kind}`, connectionId, kind, keyword: 'info', enabled: true, responseText, publicReplyText });
+function setRule(connectionId: string, kind: string, responseText: string, publicReplyText: string | null = null, keyword = 'info', enabled = true) {
+  m.rule.set(compound(connectionId, kind, keyword), { id: `rule-${connectionId}-${kind}-${keyword}`, connectionId, kind, keyword, enabled, responseText, publicReplyText });
 }
 
 beforeEach(() => {
@@ -43,11 +43,8 @@ beforeEach(() => {
   setRule('connectionA', 'DM', 'oferta A'); setRule('connectionB', 'DM', 'oferta B');
   m.tx.portalMember.updateMany.mockResolvedValue({ count: 1 });
   m.tx.instagramConnection.findUnique.mockImplementation(({ where }) => m.connection.get(where.instagramId) || null);
-  m.tx.instagramAutomationRule.findUnique.mockImplementation(({ where }) => {
-    const key = where.connectionId_kind_keyword;
-    return m.rule.get(compound(key.connectionId, key.kind, key.keyword)) || null;
-  });
-  m.tx.instagramAutomationRule.findFirst.mockImplementation(({ where }) => [...m.rule.values()].find(rule => rule.id === where.id && rule.connectionId === where.connectionId) || null);
+  m.tx.instagramAutomationRule.findMany.mockImplementation(({ where }) =>
+    [...m.rule.values()].filter(rule => rule.connectionId === where.connectionId && rule.kind === where.kind && where.keyword.in.includes(rule.keyword)));
   m.tx.instagramAutomationEvent.upsert.mockImplementation(({ where, update, create }) => {
     const key = where.connectionId_kind_externalId;
     const id = compound(key.connectionId, key.kind, key.externalId);
@@ -73,9 +70,10 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('isolates the same keyword and event ID across two clients and deduplicates worker retries', async () => {
-  await ingestInstagramAutomationEvent(eventFor('201'));
-  await ingestInstagramAutomationEvent(eventFor('202'));
-  await ingestInstagramAutomationEvent(eventFor('201'));
+  const text = 'Info por favor';
+  await ingestInstagramAutomationEvent(eventFor('201', { text }));
+  await ingestInstagramAutomationEvent(eventFor('202', { text }));
+  await ingestInstagramAutomationEvent(eventFor('201', { text }));
   const idA = compound('connectionA', 'DM', 'same-message-id');
   const idB = compound('connectionB', 'DM', 'same-message-id');
   expect(m.queue.mock.calls).toEqual([[idA], [idB], [idA]]);
@@ -86,6 +84,28 @@ it('isolates the same keyword and event ID across two clients and deduplicates w
     ['token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta A'],
     ['token-memberB:memberB', '202', { id: '999' }, 'Respuesta automática: oferta B'],
   ]);
+});
+
+it('prioritizes exact rules and respects a disabled exact rule over a generic information rule', async () => {
+  setRule('connectionA', 'DM', 'oferta exacta A', null, 'info por favor');
+  setRule('connectionB', 'DM', 'oferta exacta B', null, 'info por favor', false);
+  const text = 'Info por favor';
+  await ingestInstagramAutomationEvent(eventFor('201', { text }));
+  await ingestInstagramAutomationEvent(eventFor('202', { text }));
+  const idA = compound('connectionA', 'DM', 'same-message-id');
+  const idB = compound('connectionB', 'DM', 'same-message-id');
+  expect(m.event.get(idA).status).toBe('QUEUED');
+  expect(m.event.get(idB).status).toBe('RECEIVED');
+  expect(await processInstagramAutomationEvent(idA)).toBe('SENT');
+  expect(await processInstagramAutomationEvent(idB)).toBe('UNAVAILABLE');
+  expect(m.send.mock.calls).toEqual([['token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta exacta A']]);
+});
+
+it.each(['No quiero info por favor', 'La info es falsa'])('does not automate a negative or incidental request: %s', async text => {
+  await ingestInstagramAutomationEvent(eventFor('201', { text }));
+  expect(m.event.get(compound('connectionA', 'DM', 'same-message-id')).status).toBe('RECEIVED');
+  expect(m.queue).not.toHaveBeenCalled();
+  expect(m.send).not.toHaveBeenCalled();
 });
 
 it('does not let another member reply manually and allows the owner of a paused automation to respond to an inbound DM', async () => {
@@ -124,16 +144,31 @@ it('retains an uncertain send and never retries it automatically', async () => {
 
 it('validates comment age and media ownership and records a public reply only after private send', async () => {
   setRule('connectionA', 'COMMENT', 'link A', 'Te enviamos el link');
-  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401' }));
+  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401', text: 'Info por favor' }));
   const id = compound('connectionA', 'COMMENT', '301');
   const fetchMock = vi.fn()
-    .mockResolvedValueOnce(Response.json({ id: '301', text: 'INFO', timestamp: now.toISOString(), media: { id: '401' }, from: { id: '999' } }))
+    .mockResolvedValueOnce(Response.json({ id: '301', text: 'Info por favor', timestamp: now.toISOString(), media: { id: '401' }, from: { id: '999' } }))
     .mockResolvedValueOnce(Response.json({ id: '401', owner: { id: '201' } }));
   vi.stubGlobal('fetch', fetchMock);
   expect(await processInstagramAutomationEvent(id)).toBe('SENT');
   expect(m.send).toHaveBeenCalledWith('token-memberA:memberA', '201', { comment_id: '301' }, 'Respuesta automática: link A');
   expect(m.publicReply).toHaveBeenCalledWith('token-memberA:memberA', '301', 'Te enviamos el link');
   expect(m.event.get(id)).toMatchObject({ status: 'SENT', publicReplyStatus: 'SENT' });
+});
+
+it('does not send a claimed generic comment response if a higher priority exact rule is configured before sending', async () => {
+  setRule('connectionA', 'COMMENT', 'link A');
+  const text = 'Info por favor';
+  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401', text }));
+  const id = compound('connectionA', 'COMMENT', '301');
+  const fetchMock = vi.fn().mockImplementationOnce(async () => {
+    setRule('connectionA', 'COMMENT', 'link exacto A', null, 'info por favor');
+    return Response.json({ id: '301', text, timestamp: now.toISOString(), media: { id: '401' }, from: { id: '999' } });
+  }).mockResolvedValueOnce(Response.json({ id: '401', owner: { id: '201' } }));
+  vi.stubGlobal('fetch', fetchMock);
+  expect(await processInstagramAutomationEvent(id)).toBe('UNAVAILABLE');
+  expect(m.event.get(id)).toMatchObject({ status: 'SKIPPED', errorCode: 'authorization_or_rule_changed' });
+  expect(m.send).not.toHaveBeenCalled();
 });
 
 it('ignores a mention on someone else’s post or an old comment resent as a fresh webhook', async () => {
