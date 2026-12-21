@@ -4,6 +4,14 @@ beforeEach(() => {
   vi.stubEnv('RESEND_API_KEY', 'private-key');
   vi.stubEnv('PORTAL_EMAIL_FROM', 'SmartBrew <invitaciones@smartbrew.tech>');
   vi.stubEnv('INSTAGRAM_PORTAL_ORIGIN', 'https://www.smartbrew.tech');
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', '');
+});
+it('sends customer invitations to Flow once its OAuth callback is enabled', async () => {
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', 'https://flow.smartbrew.tech');
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: 'email-123' }));
+  vi.stubGlobal('fetch', fetchMock);
+  await sendPortalInvitation('member@example.com', 'code', 'hash');
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).text).toContain('https://flow.smartbrew.tech/portal/activate#token=code');
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it('sends a plain-text invitation with a stable idempotency key', async () => {

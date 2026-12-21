@@ -1,5 +1,6 @@
 import { portalDb, requireAdmin } from '@/lib/portal';
 import { hasAutomationScopes, instagramLoginConfig } from '@/lib/instagram-login';
+import { instagramClientPortalOrigin } from '@/lib/instagram-portal-origin';
 import { getSmartBrewInstagramStatus } from '@/lib/smartbrew-instagram-credential';
 import InviteForm from './invite-form';
 import MetaReviewForm from './meta-review-form';
@@ -36,6 +37,7 @@ export default async function InstagramAdmin({ searchParams }: { searchParams: P
   ]);
   let smartBrewConfigured = Boolean(/^\d+$/.test(process.env.INSTAGRAM_ACCOUNT_ID || ''));
   try { instagramLoginConfig(); } catch { smartBrewConfigured = false; }
+  const clientPortalOrigin = instagramClientPortalOrigin();
   const connected = members.filter(m => m.connection);
   const date = (value: Date) => new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }).format(value);
   return <section className="max-w-6xl space-y-6">
@@ -57,9 +59,9 @@ export default async function InstagramAdmin({ searchParams }: { searchParams: P
         </button>
       </form>
     </section>
-    <p>Invitaciones al portal de automatizaciones de Instagram. Cada cliente configura las respuestas de su propia cuenta profesional.</p>
-    <a className="underline" href="/portal/login">Abrir portal de invitados</a>
-    <InviteForm />
+    <p>Invitaciones a SmartBrew Flow. Cada cliente configura las respuestas de su propia cuenta profesional de Instagram.</p>
+    <a className="underline" href={`${clientPortalOrigin}/portal/login`}>Abrir SmartBrew Flow</a>
+    <InviteForm portalOrigin={clientPortalOrigin} />
     <MetaReviewForm />
     <h2 className="text-xl font-semibold">Cuentas de Instagram conectadas ({connected.length})</h2>
     <p className="text-sm">Conexiones guardadas en el portal. El vencimiento no verifica si Meta revocó el permiso.</p>

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   portalSession: vi.fn(),
@@ -55,6 +55,8 @@ const grantedScopes = ['instagram_business_basic', 'instagram_business_manage_me
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv('INSTAGRAM_PORTAL_ORIGIN', 'https://www.smartbrew.tech');
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', '');
   m.portalSession.mockResolvedValue({
     tokenHash: 'session-token-hash',
     memberId: 'member-1',
@@ -78,6 +80,7 @@ beforeEach(() => {
     instagramConnection: { upsert: m.upsertConnection, findUnique: m.existingConnection, delete: m.deleteConnection },
   }));
 });
+afterEach(() => vi.unstubAllEnvs());
 
 function request() {
   return new NextRequest(`https://www.smartbrew.tech/api/instagram/callback?state=${state}&code=oauth-code`);
@@ -124,6 +127,27 @@ it('routes SmartBrew authorization states to their admin-only callback and not t
   expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
   expect(m.smartBrewAuthorization).toHaveBeenCalledWith(adminRequest.nextUrl.searchParams);
   expect(m.portalSession).not.toHaveBeenCalled();
+  expect(m.exchange).not.toHaveBeenCalled();
+});
+
+it('completes Flow authorization with the same trusted origin as the customer session', async () => {
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', 'https://flow.smartbrew.tech');
+  const flowRequest = new NextRequest(`https://flow.smartbrew.tech/api/instagram/callback?state=${state}&code=oauth-code`);
+  const response = await GET(flowRequest);
+  expect(response.headers.get('location')).toBe('https://flow.smartbrew.tech/portal/instagram?status=connected');
+  expect(m.exchange).toHaveBeenCalledWith('oauth-code', 'https://flow.smartbrew.tech');
+});
+
+it('rejects unregistered hosts and admin authorization on the Flow host before consuming state', async () => {
+  const flowRequest = new NextRequest(`https://flow.smartbrew.tech/api/instagram/callback?state=${state}&code=oauth-code`);
+  expect((await GET(flowRequest)).status).toBe(400);
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', 'https://flow.smartbrew.tech');
+  const wrongHost = new NextRequest(`https://evil.example/api/instagram/callback?state=${state}&code=oauth-code`, { headers: { 'x-forwarded-host': 'flow.smartbrew.tech' } });
+  expect((await GET(wrongHost)).status).toBe(400);
+  const wrongAdminHost = new NextRequest(`https://flow.smartbrew.tech/api/instagram/callback?state=sb-${state}&code=oauth-code`);
+  expect((await GET(wrongAdminHost)).status).toBe(400);
+  expect(m.consumeState).not.toHaveBeenCalled();
+  expect(m.smartBrewAuthorization).not.toHaveBeenCalled();
   expect(m.exchange).not.toHaveBeenCalled();
 });
 

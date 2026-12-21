@@ -70,6 +70,23 @@ del bot existente. Se rechaza conectar el INSTAGRAM_ACCOUNT_ID reservado del bot
    Iniciar sesión en el mismo dominio, no en un alias vercel.app.
 5. Desplegar y probar con una cuenta profesional distinta de la cuenta reservada.
 
+### Dominio de SmartBrew Flow
+
+- Agregar `flow.smartbrew.tech` como dominio del mismo proyecto en Vercel y
+  configurar el DNS que indique Vercel.
+- Mantener `INSTAGRAM_PORTAL_ORIGIN=https://www.smartbrew.tech` y registrar una
+  segunda URL de redirección en Instagram Login:
+  `https://flow.smartbrew.tech/api/instagram/callback`. Conservar la URL de
+  redirección existente y los endpoints de webhook, revocación y eliminación.
+- Una vez registrada la segunda URL, configurar en Production
+  `INSTAGRAM_FLOW_ORIGIN=https://flow.smartbrew.tech` y volver a desplegar.
+  Las invitaciones nuevas apuntarán a Flow. Los enlaces anteriores y la revisión
+  de Meta seguirán disponibles en el dominio original.
+- Abrir `https://flow.smartbrew.tech` para confirmar que redirige al portal,
+  iniciar sesión y conectar Instagram. Verificar que Instagram devuelve al
+  navegador a Flow y que el acceso se conserva tras la redirección. La sesión
+  se mantiene en la cookie del dominio en el que se inició.
+
 ## Prueba manual obligatoria (no validada contra Meta todavía)
 
 - Crear invitación desde admin, activar con código y contraseña, cerrar sesión y volver a entrar.

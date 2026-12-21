@@ -1,8 +1,9 @@
-# SmartBrew — MVP de automatización de Instagram
+# SmartBrew Flow — MVP de automatización de Instagram
 
 ## Alcance
 
-El portal admite negocios invitados, cada uno con una cuenta profesional de
+El dashboard de clientes está en `https://flow.smartbrew.tech`. El portal admite
+negocios invitados, cada uno con una cuenta profesional de
 Instagram. El negocio autoriza su cuenta, habilita la recepción de eventos y
 configura reglas independientes por palabra clave o frase. La automatización
 responde cuando alguien envía un DM o comenta una publicación propia con una
@@ -46,14 +47,16 @@ alterar el historial de la base de producción.
 
 Completar en Meta Business Login for Instagram los ajustes siguientes:
 
-- OAuth redirect: `https://www.smartbrew.tech/api/instagram/callback`
+- OAuth redirects: `https://www.smartbrew.tech/api/instagram/callback` y
+  `https://flow.smartbrew.tech/api/instagram/callback`
 - Deauthorization callback: `https://www.smartbrew.tech/api/instagram/deauthorize`
 - Data deletion callback: `https://www.smartbrew.tech/api/instagram/data-deletion`
 - Webhook Instagram: `https://www.smartbrew.tech/api/webhooks/instagram`
   con los campos `messages` y `comments`.
 
 Configurar `INSTAGRAM_OAUTH_CLIENT_ID`, `INSTAGRAM_OAUTH_CLIENT_SECRET`,
-`INSTAGRAM_PORTAL_ORIGIN`, `INSTAGRAM_OAUTH_API_VERSION` (versión soportada),
+`INSTAGRAM_PORTAL_ORIGIN`, `INSTAGRAM_FLOW_ORIGIN=https://flow.smartbrew.tech`,
+`INSTAGRAM_OAUTH_API_VERSION` (versión soportada),
 `INSTAGRAM_TOKEN_ENCRYPTION_KEY`, `INSTAGRAM_WEBHOOK_VERIFY_TOKEN`,
 `INSTAGRAM_WEBHOOK_APP_SECRET` (secreto con que Meta firma el webhook),
 `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`,
@@ -87,8 +90,9 @@ correspondientes en Meta a las cuentas que autoricen la aplicación.
 
 ## Evidencia y pruebas antes de enviar
 
-1. Conectar ambas cuentas, comprobar el nombre de usuario y el ID de la cuenta;
-   habilitar la recepción de mensajes y comentarios.
+1. En Configuración, conectar ambas cuentas, comprobar el nombre de usuario y
+   el ID de la cuenta. En Automatizaciones, habilitar la recepción de mensajes
+   y comentarios.
 2. Configurar una regla de DM con la palabra clave `info` en los dos negocios y
    respuestas distintas. Desde una tercera cuenta, enviar `Info por favor` como
    DM a cada uno; cotejar el texto recibido en Instagram y el ID de mensaje en

@@ -4,6 +4,7 @@ beforeEach(() => {
   vi.stubEnv('INSTAGRAM_OAUTH_CLIENT_ID', '123');
   vi.stubEnv('INSTAGRAM_OAUTH_CLIENT_SECRET', 'private-secret');
   vi.stubEnv('INSTAGRAM_PORTAL_ORIGIN', 'https://www.smartbrew.tech');
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', '');
   vi.stubEnv('INSTAGRAM_TOKEN_ENCRYPTION_KEY', 'b'.repeat(64));
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -21,6 +22,22 @@ it('requests publishing only when explicitly enabled for the review portal', () 
   const url = new URL(authorizationUrl('nonce', true));
   expect(url.searchParams.get('scope')).toBe('instagram_business_basic,instagram_business_content_publish');
   expect(url.toString()).not.toContain('private-secret');
+});
+
+it('uses the registered Flow callback for the customer authorization and code exchange while preserving the admin callback', async () => {
+  const flowOrigin = 'https://flow.smartbrew.tech';
+  const redirectUri = `${flowOrigin}/api/instagram/callback`;
+  expect(() => authorizationUrl('nonce', false, flowOrigin)).toThrow('Invalid portal origin');
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', flowOrigin);
+  const url = new URL(authorizationUrl('nonce', false, flowOrigin));
+  expect(url.searchParams.get('redirect_uri')).toBe(redirectUri);
+  expect(new URL(smartBrewAuthorizationUrl('sb-nonce')).searchParams.get('redirect_uri')).toBe('https://www.smartbrew.tech/api/instagram/callback');
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ access_token: 'short', user_id: '123' }))
+    .mockResolvedValueOnce(Response.json({ access_token: 'long', expires_in: 5184000 }));
+  vi.stubGlobal('fetch', fetchMock);
+  await exchangeInstagramCode('code', flowOrigin);
+  expect(fetchMock.mock.calls[0][1].body.get('redirect_uri')).toBe(redirectUri);
 });
 
 it('requests all four permissions for the existing SmartBrew account using the registered callback', () => {

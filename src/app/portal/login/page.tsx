@@ -1,17 +1,50 @@
 'use client';
+
+import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { useActionState, useState } from 'react';
+import { FlowAuthShell, flowError, flowInput, flowPrimaryButton } from '../auth-shell';
 import { portalLogin } from './actions';
+
 export default function Login() {
   const [invite, setInvite] = useState(false);
   const [state, action, pending] = useActionState(portalLogin, { error: '' });
-  const input = 'block w-full rounded border border-slate-600 bg-slate-900 p-3 mt-1';
-  return <><h1 className="text-3xl font-bold">Tu cuenta de Instagram</h1><p>Acceso por invitación. Usá tus credenciales de SmartBrew, no tu contraseña de Instagram.</p>
-    <div className="flex gap-5"><button onClick={() => setInvite(false)} aria-pressed={!invite} className="underline">Iniciar sesión</button><button onClick={() => setInvite(true)} aria-pressed={invite} className="underline">Aceptar invitación</button></div>
-    <form action={action} className="space-y-4">
-      <label className="block">Correo<input className={input} name="email" type="email" autoComplete="email" required /></label>
-      {invite && <label className="block">Código de invitación<input className={input} name="code" autoComplete="off" required minLength={64} maxLength={64} /></label>}
-      <label className="block">{invite ? 'Elegí una contraseña de SmartBrew' : 'Contraseña de SmartBrew'}<input className={input} name="password" type="password" minLength={12} maxLength={128} autoComplete={invite ? 'new-password' : 'current-password'} required /></label>
-      <p className="text-sm text-slate-400">Mínimo 12 caracteres. Si perdiste el acceso, contactá al administrador.</p>
-      <button disabled={pending} className="rounded bg-cyan-600 px-5 py-3 font-semibold">{pending ? 'Procesando…' : invite ? 'Activar acceso' : 'Entrar'}</button><p role="alert">{state.error}</p>
-    </form></>;
+  const tabClass = (selected: boolean) =>
+    `rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-400 ${selected ? 'bg-[#292e40] text-white shadow-sm' : 'text-slate-400 hover:text-slate-100'}`;
+
+  return (
+    <FlowAuthShell
+      title={invite ? 'Activá tu cuenta' : 'Bienvenido a Flow'}
+      description={invite ? 'Ingresá los datos de tu invitación para crear el acceso a tu negocio.' : 'Ingresá al espacio de automatización de tu negocio. El acceso se habilita por invitación.'}
+    >
+      <div className="mb-7 grid grid-cols-2 gap-1 rounded-xl bg-[#10131e] p-1">
+        <button type="button" disabled={pending} aria-pressed={!invite} className={tabClass(!invite)} onClick={() => setInvite(false)}>Iniciar sesión</button>
+        <button type="button" disabled={pending} aria-pressed={invite} className={tabClass(invite)} onClick={() => setInvite(true)}>Aceptar invitación</button>
+      </div>
+      <form action={action} className="space-y-5">
+        <label className="block text-sm font-medium text-slate-200">
+          Correo electrónico
+          <input className={flowInput} name="email" type="email" autoComplete="email" placeholder="nombre@empresa.com" required />
+        </label>
+        {invite && (
+          <label className="block text-sm font-medium text-slate-200">
+            Código de invitación
+            <input className={flowInput} name="code" autoComplete="off" spellCheck={false} required minLength={64} maxLength={64} />
+          </label>
+        )}
+        <label className="block text-sm font-medium text-slate-200">
+          {invite ? 'Elegí tu contraseña de SmartBrew' : 'Contraseña de SmartBrew'}
+          <input className={flowInput} name="password" type="password" minLength={12} maxLength={128} autoComplete={invite ? 'new-password' : 'current-password'} required aria-describedby="password-hint" />
+        </label>
+        <p className="text-xs leading-relaxed text-slate-400" id="password-hint">
+          {invite ? 'Usá al menos 12 caracteres y una contraseña propia para SmartBrew Flow.' : 'Usá tus credenciales de SmartBrew. Si perdiste el acceso, contactá al administrador.'}
+        </p>
+        {state.error && <p role="alert" className={flowError}>{state.error}</p>}
+        <button disabled={pending} className={flowPrimaryButton}>
+          {pending ? <LoaderCircle className="animate-spin" size={18} aria-hidden="true" /> : null}
+          {pending ? 'Procesando…' : invite ? 'Activar acceso' : 'Entrar a Flow'}
+          {!pending && <ArrowRight size={18} aria-hidden="true" />}
+        </button>
+      </form>
+    </FlowAuthShell>
+  );
 }

@@ -1,9 +1,11 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { portalDb, requirePortal, endPortalSession } from '@/lib/portal';
 import { hashSecret, randomSecret, openToken } from '@/lib/portal-crypto';
 import { authorizationUrl, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
+import { instagramPortalOriginForHost } from '../../../lib/instagram-portal-origin';
 import { instagramSubjectHash } from '../../../lib/instagram-signed-request';
 
 async function beginInstagramAuthorization(reviewPublishing: boolean, form: FormData) {
@@ -13,7 +15,11 @@ async function beginInstagramAuthorization(reviewPublishing: boolean, form: Form
   }
   const state = randomSecret();
   let url: string;
-  try { url = authorizationUrl(state, reviewPublishing); } catch { redirect('/portal/instagram?status=configuration'); }
+  try {
+    const origin = instagramPortalOriginForHost((await headers()).get('host'));
+    if (!origin) throw new Error('Invalid portal origin');
+    url = authorizationUrl(state, reviewPublishing, origin);
+  } catch { redirect('/portal/instagram?status=configuration'); }
   const started = await portalDb.$transaction(async tx => {
     const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { loginAttempts: { increment: 0 } } });
     if (!active.count) return false;

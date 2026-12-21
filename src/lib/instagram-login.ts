@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { instagramPortalOrigin, requireInstagramPortalOrigin } from './instagram-portal-origin';
 
 export const INSTAGRAM_OAUTH_STATE_TTL_MS = 10 * 60_000;
 export const INSTAGRAM_BASIC_SCOPE = 'instagram_business_basic';
@@ -13,28 +14,27 @@ export function hasAutomationScopes(grantedScopes: readonly string[]) {
   return INSTAGRAM_AUTOMATION_SCOPES.every(scope => grantedScopes.includes(scope));
 }
 
-export function instagramLoginConfig() {
+export function instagramLoginConfig(portalOrigin = instagramPortalOrigin()) {
   const clientId = process.env.INSTAGRAM_OAUTH_CLIENT_ID;
   const clientSecret = process.env.INSTAGRAM_OAUTH_CLIENT_SECRET;
-  const origin = new URL(process.env.INSTAGRAM_PORTAL_ORIGIN || 'https://www.smartbrew.tech');
-  if (origin.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && origin.hostname === 'localhost')) throw new Error('Invalid portal origin');
+  const origin = requireInstagramPortalOrigin(portalOrigin);
   if (!clientId || !clientSecret || !/^[a-f0-9]{64}$/i.test(process.env.INSTAGRAM_TOKEN_ENCRYPTION_KEY || '')) throw new Error('Instagram login is not configured');
   const version = process.env.INSTAGRAM_OAUTH_API_VERSION || 'v21.0';
   if (!/^v\d+\.0$/.test(version)) throw new Error('Invalid API version');
-  return { clientId, clientSecret, origin: origin.origin, redirectUri: `${origin.origin}/api/instagram/callback`, version };
+  return { clientId, clientSecret, origin, redirectUri: `${origin}/api/instagram/callback`, version };
 }
 
-export function authorizationUrl(state: string, reviewPublishing = false) {
+export function authorizationUrl(state: string, reviewPublishing = false, portalOrigin = instagramPortalOrigin()) {
   const scopes = reviewPublishing ? [INSTAGRAM_BASIC_SCOPE, INSTAGRAM_PUBLISH_SCOPE] : INSTAGRAM_AUTOMATION_SCOPES;
-  return scopedAuthorizationUrl(state, scopes);
+  return scopedAuthorizationUrl(state, scopes, portalOrigin);
 }
 
 export function smartBrewAuthorizationUrl(state: string) {
   return scopedAuthorizationUrl(state, [...INSTAGRAM_AUTOMATION_SCOPES, INSTAGRAM_PUBLISH_SCOPE]);
 }
 
-function scopedAuthorizationUrl(state: string, scopes: readonly string[]) {
-  const config = instagramLoginConfig();
+function scopedAuthorizationUrl(state: string, scopes: readonly string[], portalOrigin = instagramPortalOrigin()) {
+  const config = instagramLoginConfig(portalOrigin);
   const url = new URL('https://www.instagram.com/oauth/authorize');
   url.search = new URLSearchParams({ client_id: config.clientId, redirect_uri: config.redirectUri, response_type: 'code', scope: scopes.join(','), state, enable_fb_login: '0', force_reauth: 'true' }).toString();
   return url.toString();
@@ -116,8 +116,8 @@ const grantedPermissions = z.union([z.string(), z.array(z.string())]).optional()
 const longLivedToken = z.object({ access_token: z.string().min(1), expires_in: z.number().positive().max(90 * 86400) });
 const instagramId = z.string().regex(/^\d{1,32}$/);
 
-export async function exchangeInstagramCode(code: string) {
-  const c = instagramLoginConfig();
+export async function exchangeInstagramCode(code: string, portalOrigin = instagramPortalOrigin()) {
+  const c = instagramLoginConfig(portalOrigin);
   const shortItem = z.object({
     access_token: z.string().min(1),
     user_id: instagramId.optional(),

@@ -3,14 +3,20 @@ import { portalDb, portalSession } from '@/lib/portal';
 import { guardInstagramOAuthCompletion, InstagramAuthorizationRevokedError } from '@/lib/instagram-authorization-guard';
 import { hashSecret, randomSecret, sealToken } from '@/lib/portal-crypto';
 import { exchangeInstagramCode, instagramLoginConfig, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
+import { instagramPortalOrigin, instagramPortalOriginForHost } from '../../../../lib/instagram-portal-origin';
 import { instagramSubjectHash } from '../../../../lib/instagram-signed-request';
 import { completeSmartBrewInstagramAuthorization } from '@/lib/smartbrew-instagram-oauth';
 
 export async function GET(request: NextRequest) {
-  let origin: string;
-  try { origin = instagramLoginConfig().origin; } catch { return new NextResponse('Instagram login is not configured', { status: 503 }); }
+  let origin: string | null;
+  try {
+    origin = instagramPortalOriginForHost(request.headers.get('host') ?? request.nextUrl.host);
+    if (origin) instagramLoginConfig(origin);
+  } catch { return new NextResponse('Instagram login is not configured', { status: 503 }); }
+  if (!origin) return new NextResponse('Invalid portal origin', { status: 400 });
   const state = request.nextUrl.searchParams.get('state') || '';
   if (state.startsWith('sb-')) {
+    if (origin !== instagramPortalOrigin()) return new NextResponse('Invalid portal origin', { status: 400 });
     const status = await completeSmartBrewInstagramAuthorization(request.nextUrl.searchParams);
     const response = NextResponse.redirect(`${origin}/admin/instagram?smartbrew=${status}`);
     response.headers.set('Cache-Control', 'no-store');
@@ -34,7 +40,7 @@ export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('code');
   if (!code || code.length > 4096) return back('failed');
   try {
-    const token = await exchangeInstagramCode(code);
+    const token = await exchangeInstagramCode(code, origin);
     const profile = await instagramProfile(token.token);
     if (token.subjectId && token.subjectId !== profile.id) return back('failed');
     // Prevent a portal member from linking an environment-backed production account.
