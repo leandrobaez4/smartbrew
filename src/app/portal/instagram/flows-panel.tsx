@@ -37,10 +37,10 @@ export async function FlowPanel({ connectionId, workspaceId, canManage, flowId, 
     const graph = version ? validateFlowGraph(version.graph).graph : duplicate && validateFlowGraph(duplicate.draft).graph;
     const copyTitle = version ? `${version.automation.title.slice(0, 104)} (v${version.number})` : duplicate ? `${duplicate.title.slice(0, 110)} (copia)` : null;
     if (duplicateId && (!copyTitle || !graph)) return <section className="rounded-xl border border-slate-700 bg-white p-5"><p className="text-sm text-slate-200">No pudimos recuperar la automatización o versión solicitada.</p><Link href="/portal/instagram?view=flows" className="mt-3 inline-block text-sm text-indigo-300 underline">Volver a automatizaciones</Link></section>;
-    const initialGraph = newFlowGraph(trigger === 'comment' ? 'COMMENT' : 'DM');
+    const initialGraph = newFlowGraph(trigger === 'live' ? 'LIVE_COMMENT' : trigger === 'comment' ? 'COMMENT' : 'DM');
     if (trigger === 'story') initialGraph.trigger = { ...initialGraph.trigger, storyReply: true, mode: 'any', keyword: '' };
-    const initialTitle = trigger === 'comment' ? 'Comentarios' : trigger === 'story' ? 'Respuestas a historias' : 'Mensajes privados';
-    const blank = ['comment', 'story', 'dm'].includes(trigger ?? '') ? { id: '', title: initialTitle, draft: initialGraph, enabled: false, updatedAt: '', version: null } : null;
+    const initialTitle = trigger === 'live' ? 'Comentarios en vivo' : trigger === 'comment' ? 'Comentarios' : trigger === 'story' ? 'Respuestas a historias' : 'Mensajes privados';
+    const blank = ['comment', 'story', 'dm', 'live'].includes(trigger ?? '') ? { id: '', title: initialTitle, draft: initialGraph, enabled: false, updatedAt: '', version: null } : null;
     const draft = copyTitle && graph ? { id: '', title: copyTitle, draft: graph, enabled: false, updatedAt: '', version: null } : preset ? { id: '', title: preset.title, draft: preset.graph, enabled: false, updatedAt: '', version: null } : blank;
     return <div className="space-y-4">{version && <aside className="rounded-xl border border-indigo-400/20 bg-indigo-500/8 p-4 text-sm leading-relaxed text-indigo-100">Copia de la versión {version.number}. Guardala como un nuevo borrador para poder editarla.</aside>}{preset && <aside className="rounded-xl border border-indigo-400/20 bg-indigo-500/8 p-4 text-sm leading-relaxed text-indigo-100"><strong>Configurá tu plantilla. </strong>{preset.setup}</aside>}<FlowBuilder key={duplicateId || preset?.id || trigger || 'new'} flow={draft} connectionId={connectionId} workspaceId={workspaceId} canManage /></div>;
   }
@@ -57,7 +57,7 @@ export async function FlowPanel({ connectionId, workspaceId, canManage, flowId, 
   const search = query?.trim().slice(0, 120) || '';
   const selectedFolder = folder?.slice(0, 128) || '';
   const selectedState = ['active', 'paused', 'draft', 'archived'].includes(state ?? '') ? state : '';
-  const selectedTrigger = ['dm', 'story', 'comment'].includes(trigger ?? '') ? trigger : '';
+  const selectedTrigger = ['dm', 'story', 'comment', 'live'].includes(trigger ?? '') ? trigger : '';
   const selectedSort = sort === 'name' || sort === 'runs' ? sort : 'modified';
   const selectedDirection = direction === 'asc' ? 'asc' : 'desc';
   const selectedLayout = layout === 'grid' ? 'grid' : 'list';
@@ -87,7 +87,7 @@ export async function FlowPanel({ connectionId, workspaceId, canManage, flowId, 
   });
   const flows = rows.flatMap(flow => {
     const graph = validateFlowGraph(flow.publishedVersion?.graph ?? flow.draft).graph;
-    const source = graph?.trigger.kind === 'COMMENT' ? 'comment' : graph?.trigger.storyReply ? 'story' : 'dm';
+    const source = graph?.trigger.kind === 'LIVE_COMMENT' ? 'live' : graph?.trigger.kind === 'COMMENT' ? 'comment' : graph?.trigger.storyReply ? 'story' : 'dm';
     return !selectedTrigger || selectedTrigger === source ? [{ flow, source, nextPost: graph?.trigger.nextPost }] : [];
   });
   const input = 'min-w-0 rounded-xl border border-[var(--flow-line)] bg-white px-3 py-2.5 text-sm text-[var(--flow-ink)]';
@@ -99,7 +99,7 @@ export async function FlowPanel({ connectionId, workspaceId, canManage, flowId, 
     : flow.enabled ? { text: 'Activa', style: 'bg-[#e8f6ef] text-[#16734f]' }
       : flow.publishedVersionId ? { text: 'Pausada', style: 'bg-[#fff3dc] text-[#905913]' }
         : { text: 'Borrador', style: 'bg-[var(--flow-neutral)] text-[var(--flow-muted)]' };
-  const sourceLabel = (source: string) => source === 'comment' ? 'Comentarios' : source === 'story' ? 'Historias' : 'Mensajes directos';
+  const sourceLabel = (source: string) => source === 'live' ? 'Comentarios en vivo' : source === 'comment' ? 'Comentarios' : source === 'story' ? 'Historias' : 'Mensajes directos';
   const sortOptions = [
     { value: 'modified', label: 'Modificación' },
     { value: 'name', label: 'Nombre' },
@@ -137,7 +137,7 @@ export async function FlowPanel({ connectionId, workspaceId, canManage, flowId, 
         </label>
         <select name="folder" aria-label="Filtrar por carpeta" defaultValue={selectedFolder} className={input}><option value="">Todas las carpetas</option><option value="unfiled">Sin carpeta</option>{folders.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         {!archived && <select name="state" aria-label="Filtrar por estado" defaultValue={selectedState} className={input}><option value="">Todos los estados</option><option value="active">Activas</option><option value="paused">Pausadas</option><option value="draft">Borradores</option></select>}
-        <select name="trigger" aria-label="Filtrar por interacción" defaultValue={selectedTrigger} className={input}><option value="">Todas las interacciones</option><option value="dm">Mensajes directos</option><option value="story">Historias</option><option value="comment">Comentarios</option></select>
+        <select name="trigger" aria-label="Filtrar por interacción" defaultValue={selectedTrigger} className={input}><option value="">Todas las interacciones</option><option value="dm">Mensajes directos</option><option value="story">Historias</option><option value="comment">Comentarios</option><option value="live">Comentarios en vivo</option></select>
         <div className="flex flex-wrap items-center gap-1.5">
           <select name="sort" aria-label="Ordenar automatizaciones por" defaultValue={selectedSort} className={input}>{sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
           <select name="direction" aria-label="Dirección del orden" defaultValue={selectedDirection} className={input}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select>

@@ -90,6 +90,20 @@ it('does not persist a subscription if authorization changed while calling Meta'
   expect(m.subscribe).toHaveBeenCalledOnce(); expect(m.updateConnection).not.toHaveBeenCalled();
 });
 
+it('refreshes an existing subscription only when explicitly requested and preserves automation state', async () => {
+  const f = form(); f.set('confirm', 'yes');
+  m.connection.mockResolvedValue({ ...connection(), automationEnabled: true });
+  expect((await connectInstagramAutomation({ message: '' }, f)).success).toBe(true);
+  expect(m.subscribe).not.toHaveBeenCalled();
+  f.set('refreshLive', 'yes');
+  expect((await connectInstagramAutomation({ message: '' }, f)).success).toBe(true);
+  expect(m.subscribe).toHaveBeenCalledExactlyOnceWith('test-token', '456');
+  expect(m.updateConnection).toHaveBeenCalledExactlyOnceWith({ where: { id: 'connection' }, data: { webhookSubscribed: true } });
+  m.subscribe.mockRejectedValueOnce(Error('Meta error'));
+  expect((await connectInstagramAutomation({ message: '' }, f)).success).toBeUndefined();
+  expect(m.updateConnection).toHaveBeenCalledTimes(1);
+});
+
 it('requires confirmation, an active rule and readiness for automation; permits pause regardless', async () => {
   const f = form(); f.set('enabled', 'yes');
   expect((await setInstagramAutomationEnabled({ message: '' }, f)).success).toBeUndefined();

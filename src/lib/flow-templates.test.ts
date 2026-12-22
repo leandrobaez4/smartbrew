@@ -15,8 +15,8 @@ it('ships unique templates with connected graphs and explicit customizations bef
     expect(validateFlowGraph(graph).error, template.id).toBeUndefined();
     expect(template.goals.length, template.id).toBeGreaterThan(0);
     expect(new Set(template.goals).size).toBe(template.goals.length);
-    expect(template.source).toBe(graph.trigger.kind === 'COMMENT' ? 'comment' : graph.trigger.storyReply ? 'story' : 'dm');
-    if (template.source === 'comment') expect(graph.nodes, template.id).toHaveLength(1);
+    expect(template.source).toBe(graph.trigger.kind === 'LIVE_COMMENT' ? 'live' : graph.trigger.kind === 'COMMENT' ? 'comment' : graph.trigger.storyReply ? 'story' : 'dm');
+    if (template.source === 'comment' || template.source === 'live') expect(graph.nodes, template.id).toHaveLength(1);
   }
   const link = flowTemplateGallery.find(template => template.id === 'comment-links')!;
   expect(link.graph.trigger.kind).toBe('COMMENT');
@@ -34,12 +34,12 @@ it('maps every guided variant onto a valid existing wizard campaign without intr
       continue;
     }
     const { template: wizard, preset } = template.guided;
-    expect(wizard).toBe(template.source === 'comment' ? 'comment-links' : template.source === 'story' ? 'story-links' : 'default-dm');
+    expect(wizard).toBe(template.source === 'live' ? 'live-reply' : template.source === 'comment' ? 'comment-links' : template.source === 'story' ? 'story-links' : 'default-dm');
     const linkRequired = wizard !== 'default-dm' || Boolean(preset.buttonTitle);
     const campaign: QuickCampaign = { ...defaults, template: wizard, title: preset.title ?? defaults.title, matching: preset.matching ?? defaults.matching, keyword: preset.keyword ?? defaults.keyword, text: preset.text ?? defaults.text, publicReply: preset.publicReply ?? defaults.publicReply, links: linkRequired ? [{ title: preset.buttonTitle ?? 'Ver más', url: 'https://example.test/resource' }] : [] };
     const result = buildQuickCampaign(campaign);
     expect(result.error, template.id).toBeUndefined();
     expect(result.drafts?.length).toBe(1);
-    if (template.source === 'comment') expect(result.drafts?.[0]?.graph.nodes.length).toBe(1);
+    if (template.source === 'comment' || template.source === 'live') expect(result.drafts?.[0]?.graph.nodes.length).toBe(1);
   }
 });

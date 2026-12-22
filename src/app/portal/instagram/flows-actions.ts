@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { portalDb } from '@/lib/portal';
 import { requireFlowWorkspace, authorizeFlowWorkspace, FLOW_WORKSPACE_MANAGERS } from '@/lib/flow-workspace';
+import { hasAutomationScopes } from '@/lib/instagram-login';
 import { validateFlowGraph } from '@/lib/flow-engine-graph';
 import { cancelPendingAutomationRuns, hasPendingNextPost, setAutomationArchived } from '@/lib/flow-organization';
 
@@ -27,6 +28,7 @@ export async function saveFlow(form: FormData): Promise<{ ok: boolean; id?: stri
       if (!await authorizeFlowWorkspace(tx, context, FLOW_WORKSPACE_MANAGERS)) throw Error('access');
       const connection = await tx.instagramConnection.findFirst({ where: { id: connectionId, memberId: context.ownerId } });
       if (!connection) throw Error('connection');
+      if (operation === 'publish' && parsed.graph.trigger.kind === 'LIVE_COMMENT' && !hasAutomationScopes(connection.grantedScopes)) throw Error('live_scopes');
       let automation;
       if (id) {
         automation = await tx.flowAutomation.findFirst({ where: { id, connectionId } });
@@ -51,7 +53,7 @@ export async function saveFlow(form: FormData): Promise<{ ok: boolean; id?: stri
     return { ok: true, id: result.id, updatedAt: result.updatedAt.toISOString(), message: operation === 'publish' ? 'Versión publicada. Las respuestas dependen de la conexión y el interruptor general.' : operation === 'pause' ? 'Automatización pausada.' : 'Borrador guardado.' };
   } catch (error) {
     const reason = error instanceof Error ? error.message : '';
-    return { ok: false, message: reason === 'processing' ? 'Hay una ejecución terminando. Esperá unos segundos y publicá de nuevo.' : reason === 'next_post_exists' ? 'Ya tenés un flujo esperando la próxima publicación. Pausalo o esperá a que se vincule.' : reason === 'limit' ? 'El límite es de 50 automatizaciones sin archivar por cuenta.' : 'No pudimos guardar el flujo. Verificá tus permisos y actualizá la página.' };
+    return { ok: false, message: reason === 'processing' ? 'Hay una ejecución terminando. Esperá unos segundos y publicá de nuevo.' : reason === 'next_post_exists' ? 'Ya tenés un flujo esperando la próxima publicación. Pausalo o esperá a que se vincule.' : reason === 'live_scopes' ? 'Actualizá la autorización de Instagram con permisos de mensajes y comentarios antes de publicar.' : reason === 'limit' ? 'El límite es de 50 automatizaciones sin archivar por cuenta.' : 'No pudimos guardar el flujo. Verificá tus permisos y actualizá la página.' };
   }
 }
 

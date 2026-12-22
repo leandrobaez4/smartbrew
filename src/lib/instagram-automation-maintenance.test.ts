@@ -46,6 +46,8 @@ it('removes old events and never retries a possibly delivered send', async () =>
   expect(mocks.updateEvents).toHaveBeenCalledWith({ where: { status: 'PROCESSING', updatedAt: { lt: new Date('2026-12-20T02:50:00.000Z') } }, data: { status: 'UNCERTAIN', errorCode: 'stale_claim' } });
   expect(mocks.deleteEvents).toHaveBeenCalledWith({ where: { createdAt: { lt: new Date('2026-11-20T03:00:00.000Z') } } });
   expect(mocks.findEvents).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: 'QUEUED' }) }));
+  expect(mocks.updateEvents).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ OR: expect.arrayContaining([{ kind: 'LIVE_COMMENT', occurredAt: { lte: new Date('2026-12-20T02:58:00.000Z') } }]) }) }));
+  expect(mocks.findEvents).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ OR: expect.arrayContaining([{ kind: 'LIVE_COMMENT', occurredAt: { gt: new Date('2026-12-20T02:58:00.000Z') } }]) }) }));
   expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith('queued-event');
 });
 

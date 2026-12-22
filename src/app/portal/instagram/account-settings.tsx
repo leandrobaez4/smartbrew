@@ -5,6 +5,7 @@ import { connectInstagram, connectInstagramReviewPublishing, refreshProfile } fr
 import DisconnectForm from './disconnect-form';
 import ReviewPublishForm from './review-publish-form';
 import { automationReadiness, card, displayDate, primaryButton, secondaryButton, type Connection } from './automation-panel';
+import { SubscriptionForm } from './automation-forms';
 
 const scopeLabels: Record<string, string> = {
   instagram_business_basic: 'Perfil profesional', instagram_business_manage_messages: 'Mensajes directos', instagram_business_manage_comments: 'Comentarios',
@@ -41,6 +42,7 @@ export function AccountSettings({ connection, configured, now }: { connection: C
       {connection && <form action={refreshProfile}><button className={secondaryButton}><RefreshCw className="size-4" />Actualizar perfil</button></form>}
       <p className="flex items-start gap-2 text-xs leading-relaxed text-slate-400"><ShieldCheck className="size-4 shrink-0 text-emerald-400" />Ingresá tu contraseña únicamente en Instagram. La autorización se guarda cifrada en SmartBrew.</p>
     </section>
+    {connection && readiness?.authorized && readiness.queueReady && <section className={card}><details className="space-y-3" open={!connection.webhookSubscribed || undefined}><summary className="cursor-pointer text-sm font-semibold text-slate-200">Recepción de mensajes y comentarios de Instagram</summary><p className="text-sm leading-relaxed text-slate-400">{connection.webhookSubscribed ? 'Actualizá la recepción para incluir los comentarios de tus transmisiones en vivo.' : 'Habilitá la recepción de interacciones de tu cuenta.'} Los mensajes en vivo requieren los permisos habilitados por Meta y se pueden responder mientras dure la transmisión.</p><SubscriptionForm connection={{ id: connection.id, version: connection.updatedAt.toISOString(), username: connection.username }} refreshLive={connection.webhookSubscribed} /></details></section>}
     {connection && <section className={card}><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-rose-500/10 text-rose-300"><Unplug className="size-5" /></span><h2 className="text-lg font-semibold text-white">Desconectar cuenta</h2></div><p className="text-sm leading-relaxed text-slate-400">Podés eliminar del portal la conexión, sus reglas y el historial registrado.</p><DisconnectForm key={`${connection.id}:${connection.updatedAt.toISOString()}`} connectionId={connection.id} username={connection.username} version={connection.updatedAt.toISOString()} /></section>}
     <AccessRemoval />
   </div>;

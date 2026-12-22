@@ -4,6 +4,7 @@ import { refreshInstagramAccessToken } from '@/lib/instagram-login';
 import { enqueueInstagramAutomationEvent } from '@/lib/queue/instagram-automation';
 import { refreshSmartBrewInstagramCredential } from '@/lib/smartbrew-instagram-credential';
 import { maintainFlowRuns } from './flow-engine';
+import { INSTAGRAM_LIVE_COMMENT_WINDOW_MS } from './instagram-automation-events';
 
 const DAY = 24 * 60 * 60 * 1000;
 const RETENTION_DAYS = 30;
@@ -49,6 +50,7 @@ export async function maintainInstagramAutomations(now = new Date()) {
     where: { status: 'QUEUED', OR: [
       { kind: 'DM', occurredAt: { lte: new Date(now.getTime() - DAY) } },
       { kind: 'COMMENT', occurredAt: { lte: new Date(now.getTime() - 7 * DAY) } },
+      { kind: 'LIVE_COMMENT', occurredAt: { lte: new Date(now.getTime() - INSTAGRAM_LIVE_COMMENT_WINDOW_MS) } },
     ] },
     data: { status: 'SKIPPED', errorCode: 'expired_window' },
   });
@@ -100,6 +102,7 @@ export async function maintainInstagramAutomations(now = new Date()) {
     where: { status: 'QUEUED', createdAt: { gte: retentionCutoff }, OR: [
       { kind: 'DM', occurredAt: { gt: new Date(now.getTime() - DAY) } },
       { kind: 'COMMENT', occurredAt: { gt: new Date(now.getTime() - 7 * DAY) } },
+      { kind: 'LIVE_COMMENT', occurredAt: { gt: new Date(now.getTime() - INSTAGRAM_LIVE_COMMENT_WINDOW_MS) } },
     ] },
     select: { id: true }, orderBy: { createdAt: 'asc' }, take: BATCH,
   });

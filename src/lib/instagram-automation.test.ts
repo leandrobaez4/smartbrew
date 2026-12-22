@@ -23,6 +23,7 @@ vi.mock('./queue/instagram-automation', () => ({ enqueueInstagramAutomationEvent
 vi.mock('./flow-engine', () => ({ flowCandidate: vi.fn(async () => false), processFlowEvent: vi.fn(async () => null) }));
 vi.mock('./flow-contacts', () => ({ contactAutomationPaused: vi.fn(async () => false), recordFlowInbound: vi.fn(), recordFlowOutgoing: vi.fn(), removeFlowEventMessages: vi.fn() }));
 import { contactAutomationPaused, recordFlowInbound, removeFlowEventMessages } from './flow-contacts';
+import { flowCandidate, processFlowEvent } from './flow-engine';
 import { ingestInstagramAutomationEvent, processInstagramAutomationEvent, sendManualInstagramReply } from './instagram-automation';
 import type { InstagramInboundEvent } from './instagram-automation-events';
 
@@ -191,6 +192,28 @@ it('ignores a mention on someone else’s post or an old comment resent as a fre
   expect(await processInstagramAutomationEvent(compound('connectionA', 'COMMENT', '301'))).toBe('UNAVAILABLE');
   expect(await processInstagramAutomationEvent(compound('connectionA', 'COMMENT', '302'))).toBe('UNAVAILABLE');
   expect(m.send).not.toHaveBeenCalled();
+});
+
+it('only queues live events for published flow candidates and never falls through to a legacy rule', async () => {
+  setRule('connectionA', 'COMMENT', 'ordinary comment', 'public reply');
+  setRule('connectionA', 'LIVE_COMMENT', 'unsupported legacy live', 'public reply');
+  const live = { kind: 'LIVE_COMMENT', externalId: 'live-event', mediaId: '401' } as const;
+  await ingestInstagramAutomationEvent(eventFor('201', live));
+  expect(m.event.get(compound('connectionA', 'LIVE_COMMENT', 'live-event'))).toMatchObject({ status: 'SKIPPED', text: null, senderId: null });
+  expect(m.queue).not.toHaveBeenCalled();
+  expect(m.tx.instagramAutomationRule.findMany).not.toHaveBeenCalled();
+
+  vi.mocked(flowCandidate).mockResolvedValueOnce(true);
+  await ingestInstagramAutomationEvent(eventFor('201', { ...live, externalId: 'live-flow' }));
+  const id = compound('connectionA', 'LIVE_COMMENT', 'live-flow');
+  expect(m.queue).toHaveBeenCalledExactlyOnceWith(id);
+  expect(recordFlowInbound).not.toHaveBeenCalled();
+  vi.mocked(processFlowEvent).mockResolvedValueOnce(null);
+  expect(await processInstagramAutomationEvent(id)).toBe('UNAVAILABLE');
+  expect(m.event.get(id)).toMatchObject({ status: 'SKIPPED', errorCode: 'no_live_flow', text: null, senderId: null });
+  expect(m.tx.instagramAutomationRule.findMany).not.toHaveBeenCalled();
+  expect(m.send).not.toHaveBeenCalled();
+  expect(m.publicReply).not.toHaveBeenCalled();
 });
 
 

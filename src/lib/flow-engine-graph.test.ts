@@ -82,3 +82,17 @@ it('splits traffic by percentage with distinct connected variation destinations'
   expect(pickFlowPath(randomizer, 0.99).next).toBe('b');
   expect(validateFlowGraph({ ...graph, nodes: graph.nodes.map(node => node === randomizer ? { ...randomizer, paths: [{ weight: 30, next: 'a' }, { weight: 75, next: 'b' }] } : node) }).error).toBeTruthy();
 });
+
+it('limits live comment automations to a single private text reply', () => {
+  const graph = newFlowGraph('LIVE_COMMENT');
+  expect(validateFlowGraph(graph).graph).toEqual(graph);
+  expect(validateFlowGraph({ ...graph, trigger: { ...graph.trigger, mediaId: '123' } }).graph).toBeTruthy();
+  for (const change of [{ mode: 'intent' }, { mode: 'emoji' }, { nextPost: true }, { storyReply: true }, { publicReply: 'Gracias' }]) {
+    expect(validateFlowGraph({ ...graph, trigger: { ...graph.trigger, ...change } }).error).toBeTruthy();
+  }
+  const node = graph.nodes[0];
+  for (const change of [{ type: 'product' }, { type: 'ai' }, { next: 'delay' }, { quickReplies: ['Sí'] }, { urlButtons: [{ title: 'Ver', url: 'https://example.invalid' }] }]) {
+    expect(validateFlowGraph({ ...graph, nodes: [{ ...node, ...change }] }).error).toBeTruthy();
+  }
+  expect(validateFlowGraph({ ...graph, nodes: [{ ...node, next: 'delay' }, { id: 'delay', type: 'delay', minutes: 1, next: null }] }).error).toBeTruthy();
+});

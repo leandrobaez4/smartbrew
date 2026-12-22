@@ -4,7 +4,7 @@ import { validInstagramButtonTitle, validInstagramButtonUrl } from './instagram-
 
 const reply = z.string().trim().min(1).max(900);
 export const quickCampaignSchema = z.object({
-  template: z.enum(['story-links', 'comment-links', 'default-dm']),
+  template: z.enum(['story-links', 'comment-links', 'default-dm', 'live-reply']),
   title: z.string().trim().min(1).max(100),
   mediaId: z.string().regex(/^\d{1,32}$/).nullable(),
   nextPost: z.boolean().optional(),
@@ -42,14 +42,18 @@ export function buildQuickCampaign(input: unknown): { drafts: QuickCampaignDraft
   const config = parsed.data;
   const comment = config.template === 'comment-links';
   const story = config.template === 'story-links';
+  const live = config.template === 'live-reply';
+  if (live && (config.mediaId || config.publicReply || config.opening || config.capture || config.followUp || config.links.some(link => link.trackClicks))) {
+    return { error: 'Los vivos permiten un único mensaje privado con enlaces en el texto mientras la transmisión sigue activa.' };
+  }
   if ((config.matching === 'smart' && !config.keyword.split(',').some(term => term.trim())) || (config.matching === 'emoji' && !story) || (config.template === 'default-dm' && config.mediaId) || (config.nextPost && (!comment || config.mediaId)) || (!comment && config.opening) || (comment && !config.opening && (config.capture || config.followUp))) return { error: 'Revisá el disparador y las opciones de la secuencia.' };
-  const trigger: FlowGraph['trigger'] = { ...newFlowGraph(comment ? 'COMMENT' : 'DM').trigger, mode: config.matching, keyword: config.matching === 'smart' ? config.keyword : '', mediaId: config.mediaId, nextPost: config.nextPost, storyReply: story, publicReply: comment ? config.publicReply || null : null };
+  const trigger: FlowGraph['trigger'] = { ...newFlowGraph(live ? 'LIVE_COMMENT' : comment ? 'COMMENT' : 'DM').trigger, mode: config.matching, keyword: config.matching === 'smart' ? config.keyword : '', mediaId: config.mediaId, nextPost: config.nextPost, storyReply: story, publicReply: comment ? config.publicReply || null : null };
   let drafts: QuickCampaignDraft[];
   if (comment && config.opening) {
     const openingGraph: FlowGraph = { trigger, start: 'opening', nodes: [{ id: 'opening', type: 'message', text: `${config.opening.text}\nRespondé exactamente ${config.opening.code} para continuar.`, next: null }] };
     const continuationTrigger: FlowGraph['trigger'] = { ...newFlowGraph('DM').trigger, mode: 'exact', keyword: config.opening.code.toLowerCase() };
     drafts = [{ title: `${config.title} · Comentario`, graph: openingGraph }, { title: `${config.title} · Respuesta privada`, graph: { trigger: continuationTrigger, ...responseNodes(config) } }];
-  } else if (comment) {
+  } else if (comment || live) {
     drafts = [{ title: config.title, graph: { trigger, start: 'response', nodes: [{ id: 'response', type: 'message', text: [config.text, ...config.links.map(link => `${link.title}: ${link.url}`)].join('\n'), next: null }] } }];
   } else {
     drafts = [{ title: config.title, graph: { trigger, ...responseNodes(config) } }];

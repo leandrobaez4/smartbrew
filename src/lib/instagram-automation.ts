@@ -35,10 +35,10 @@ async function lockActiveMember(tx: Prisma.TransactionClient, memberId: string) 
   return locked.count > 0;
 }
 
-function usableKind(kind: string): kind is InstagramAutomationKind { return kind === 'COMMENT' || kind === 'DM'; }
+function usableKind(kind: string): kind is InstagramAutomationKind { return kind === 'COMMENT' || kind === 'DM' || kind === 'LIVE_COMMENT'; }
 
 async function getRule(tx: Prisma.TransactionClient, connectionId: string, kind: InstagramAutomationKind, text: string | null) {
-  if (!text) return null;
+  if (!text || kind === 'LIVE_COMMENT') return null;
   // The first configured match wins, including a deliberately disabled rule.
   const candidates = instagramKeywordCandidates(text);
   if (!candidates.length) return null;
@@ -128,11 +128,17 @@ async function claimEvent(eventId: string, manual?: { memberId: string; text: st
     const requiredStatus = manual ? 'RECEIVED' : 'QUEUED';
     if (!event || event.connection.memberId !== owner || event.status !== requiredStatus) return null;
     const finish = (status: string, errorCode: string | null = null) => tx.instagramAutomationEvent.updateMany({ where: { id: eventId, status: requiredStatus }, data: {
-      status, errorCode, ...(status === 'SKIPPED' && event.kind === 'COMMENT' ? { text: null, senderId: null, mediaId: null } : {}),
+      status, errorCode, ...(status === 'SKIPPED' && event.kind !== 'DM' ? { text: null, senderId: null, mediaId: null } : {}),
     } });
     // Manual replies are only to a received DM inside its own window.
     if (!allowedEvent(event, new Date()) || !usableKind(event.kind) || (manual && event.kind !== 'DM') || (event.kind === 'DM' && !event.senderId)) {
       if (!manual) await finish('SKIPPED', 'ineligible_event');
+      return null;
+    }
+    // A LIVE_COMMENT can only be sent by an eligible published flow. When no
+    // such flow remains, finish the event without falling through to rules.
+    if (event.kind === 'LIVE_COMMENT') {
+      await finish('SKIPPED', 'no_live_flow');
       return null;
     }
     if (manual && event.senderId) {

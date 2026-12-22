@@ -35,6 +35,17 @@ it('does not match an unbound next-post trigger or an unrelated specific publica
   expect(matchesFlowTrigger({ ...next.graph.trigger, nextPost: false, mediaId: '1234' }, comment)).toBe(true);
 });
 
+it('does not mix live comments with normal comments or direct messages', () => {
+  const live = flow('live', { kind: 'LIVE_COMMENT', mode: 'smart', keyword: 'info, precio' });
+  const ordinary = flow('ordinary', { kind: 'COMMENT', mode: 'any' });
+  const dm = flow('dm', { kind: 'DM', mode: 'any' });
+  const event = { kind: 'LIVE_COMMENT' as const, text: 'Info por favor', mediaId: '1234' };
+  expect(chooseFlow([ordinary, dm, live], event)?.name).toBe('live');
+  expect(chooseFlow([ordinary, dm, live], { ...event, kind: 'COMMENT' })?.name).toBe('ordinary');
+  expect(chooseFlow([ordinary, dm, live], { ...event, kind: 'DM' })?.name).toBe('dm');
+  expect(chooseFlow([ordinary, dm], event)).toBeNull();
+});
+
 it.each(['DM', 'COMMENT'] as const)('recognizes alternative smart keywords for %s without incidental matches', kind => {
   const multiple = flow('multiple', { kind, mode: 'smart', keyword: 'info, precio, catálogo' });
   const inbound = { kind, mediaId: kind === 'COMMENT' ? '1234' : null };

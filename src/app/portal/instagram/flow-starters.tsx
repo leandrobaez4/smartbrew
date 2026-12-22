@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { ArrowRight, BrainCircuit, Clock, GitBranch, MessageCircle, MessagesSquare, Plus, Send, UserRound } from 'lucide-react';
+import { ArrowRight, BrainCircuit, Clock, GitBranch, MessageCircle, MessagesSquare, Plus, Radio, Send, UserRound } from 'lucide-react';
 import { portalDb } from '@/lib/portal';
+import { FlowFollowersCard } from './flow-followers-card';
 import { validateFlowGraph } from '@/lib/flow-engine-graph';
 
 const root = '/portal/instagram?view=flows';
@@ -11,6 +12,7 @@ const cards = [
   { id: 'default-dm', name: 'Saludo para consultas nuevas', description: 'Prepará una respuesta general para cuando ninguna otra automatización coincida.', icon: MessagesSquare, tone: 'bg-[var(--flow-soft)] text-[var(--flow-primary)]' },
   { id: 'story-links', name: 'Atención desde historias', description: 'Respondé a quienes escriben o reaccionan a tus historias con información de tu negocio.', icon: MessageCircle, tone: 'bg-[var(--flow-copper-soft)] text-[var(--flow-copper-ink)]' },
   { id: 'ai-faq', name: 'Respuestas a preguntas frecuentes', description: 'Usá el conocimiento de tu negocio para atender consultas con inteligencia artificial.', icon: BrainCircuit, tone: 'bg-[var(--flow-cream)] text-[var(--flow-ink)]' },
+  { id: 'live-reply', name: 'Responder durante un vivo', description: 'Compartí información por privado a las personas que comentan mientras transmitís.', icon: Radio, tone: 'bg-[var(--flow-copper-soft)] text-[var(--flow-copper-ink)]' },
   { id: 'handoff', name: 'Asistencia de tu equipo', description: 'Detectá solicitudes de atención personal y pasalas a tu bandeja de entrada.', icon: UserRound, tone: 'bg-[var(--flow-soft)] text-[var(--flow-primary)]' },
 ];
 
@@ -40,7 +42,7 @@ export async function FlowStarters({ connectionId }: { connectionId: string | nu
         <h3 className="font-semibold">{name}</h3><p className="grow text-sm leading-relaxed text-[var(--flow-muted)]">{description}</p>
         <Link href={installed ? `${root}&flow=${installed.id}` : templateHref(id)} className="inline-flex items-center gap-2 self-start rounded-lg text-sm font-semibold text-[var(--flow-primary)] hover:underline">{installed ? 'Revisar respuesta' : 'Configurar respuesta'} <ArrowRight size={15}/></Link>
       </article>;
-    })}</div>
+    })}<FlowFollowersCard/></div>
   </section>;
 }
 

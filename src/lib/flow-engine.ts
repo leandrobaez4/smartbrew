@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { portalDb } from './portal';
 import { openToken } from './portal-crypto';
 import { instagramKeywordCandidates } from './instagram-keywords';
-import { instagramAutomatedReply, instagramMessagingWindowOpen, normalizeInstagramKeyword, validInstagramAutomatedReplyText, type InstagramInboundEvent } from './instagram-automation-events';
+import { instagramAutomatedReply, instagramMessagingWindowOpen, normalizeInstagramKeyword, validInstagramAutomatedReplyText, INSTAGRAM_LIVE_COMMENT_WINDOW_MS, type InstagramAutomationKind, type InstagramInboundEvent } from './instagram-automation-events';
 import { InstagramMessagingError, sendInstagramMessage, sendInstagramCommentReply } from './instagram-messaging-api';
 import { validateInstagramComment } from './instagram-comment-validation';
 import { contactAutomationPaused, contactKey, recordFlowOutgoing } from './flow-contacts';
@@ -23,6 +23,10 @@ type Connection = Event['connection'];
 type Inbound = Pick<InstagramInboundEvent, 'kind' | 'text' | 'senderId' | 'mediaId' | 'occurredAt'>;
 type SendResult = 'SENT' | 'UNAVAILABLE' | 'FAILED' | 'UNCERTAIN';
 const activeRunStatuses = ['READY', 'WAITING', 'DELAYED', 'PROCESSING'];
+
+function automationKind(kind: string): kind is InstagramAutomationKind {
+  return kind === 'DM' || kind === 'COMMENT' || kind === 'LIVE_COMMENT';
+}
 
 export function matchesFlowTrigger(trigger: FlowGraph['trigger'], event: Pick<Inbound, 'kind' | 'text' | 'mediaId'>): boolean {
   if (trigger.nextPost || trigger.kind !== event.kind || (trigger.storyReply && !event.mediaId) || (trigger.mediaId && trigger.mediaId !== event.mediaId)) return false;
@@ -51,7 +55,7 @@ function activeConnection(connection: Connection, kind: string, now: Date) {
   return connection.automationEnabled && connection.webhookSubscribed && connection.expiresAt > now && !connection.member.disabled &&
     (!connection.member.reviewExpiresAt || Boolean(connection.member.reviewTokenHash && connection.member.reviewExpiresAt > now)) &&
     connection.grantedScopes.includes('instagram_business_basic') && connection.grantedScopes.includes('instagram_business_manage_messages') &&
-    (kind !== 'COMMENT' || connection.grantedScopes.includes('instagram_business_manage_comments'));
+    (kind === 'DM' || connection.grantedScopes.includes('instagram_business_manage_comments'));
 }
 
 async function lockOwner(tx: Prisma.TransactionClient, memberId: string) {
@@ -77,7 +81,7 @@ export function chooseFlow<T extends { graph: FlowGraph }>(flows: T[], event: Pi
     // Specific story/media triggers and explicit matches beat broad fallbacks.
     const location = trigger.mediaId ? 6 : trigger.storyReply ? 3 : 0;
     const mode = trigger.mode === 'any' ? 0 : trigger.mode === 'intent' ? 1 : 2;
-    const rank = event.kind === 'COMMENT' ? mode * 3 + (trigger.mediaId ? 1 : 0) : location + mode;
+    const rank = event.kind !== 'DM' ? mode * 3 + (trigger.mediaId ? 1 : 0) : location + mode;
     return { flow, rank, exact: trigger.mode === 'exact' ? 1 : 0 };
   });
   ranked.sort((a, b) => b.rank - a.rank || b.exact - a.exact);
@@ -97,15 +101,16 @@ export async function flowCandidate(tx: Prisma.TransactionClient, connectionId: 
 }
 
 async function legacyMatch(tx: Prisma.TransactionClient, event: Event) {
-  if (!event.text) return false;
+  if (!event.text || event.kind === 'LIVE_COMMENT') return false;
   const keywords = instagramKeywordCandidates(event.text);
   return keywords.length > 0 && Boolean(await tx.instagramAutomationRule.findFirst({ where: { connectionId: event.connectionId, kind: event.kind, keyword: { in: keywords } }, select: { id: true } }));
 }
 
 function eventAllowed(event: Event, now: Date) {
-  return ['DM', 'COMMENT'].includes(event.kind) && activeConnection(event.connection, event.kind, now) && event.senderId &&
+  return automationKind(event.kind) && activeConnection(event.connection, event.kind, now) && event.senderId &&
     event.authorizationAt.getTime() === event.connection.authorizedAt.getTime() && event.occurredAt >= event.authorizationAt &&
-    instagramMessagingWindowOpen(event.kind === 'DM' ? 'DM' : 'COMMENT', event.occurredAt, now);
+    instagramMessagingWindowOpen(event.kind, event.occurredAt, now) &&
+    (event.kind !== 'LIVE_COMMENT' || Boolean(event.mediaId && /^\d{1,32}$/.test(event.mediaId) && /^\d{1,32}$/.test(event.externalId)));
 }
 
 /** Existing explicit rules take precedence over a new trigger; a waiting run consumes the reply instead. */
@@ -115,6 +120,10 @@ export async function processFlowEvent(eventId: string): Promise<SendResult | nu
   if (initial.status !== 'QUEUED') {
     const retry = await portalDb.flowRun.findUnique({ where: { currentEventId: eventId }, select: { id: true, status: true, sequence: true, dueAt: true } });
     if (retry?.status === 'READY' || retry?.status === 'DELAYED') {
+      if (initial.kind === 'LIVE_COMMENT' && !eventAllowed(initial, new Date())) {
+        await executeFlowRun(retry.id, retry.sequence);
+        return 'UNAVAILABLE';
+      }
       await queueFlowRun(retry.id, retry.sequence, retry.dueAt ?? new Date());
       return 'UNAVAILABLE';
     }
@@ -186,7 +195,8 @@ export async function processFlowEvent(eventId: string): Promise<SendResult | nu
     if (pendingNextPost && nextMediaId && initial.authorizationAt.getTime() === event.authorizationAt.getTime() && initial.mediaId === event.mediaId) {
       await tx.flowAutomation.updateMany({ where: { id: pendingNextPost.automationId, connectionId: event.connectionId, enabled: true, archivedAt: null, publishedVersionId: pendingNextPost.versionId, nextMediaId: null }, data: { nextMediaId } });
     }
-    const inbound = { kind: event.kind === 'COMMENT' ? 'COMMENT' : 'DM', text: event.text, mediaId: event.mediaId } as const;
+    if (!automationKind(event.kind)) return null;
+    const inbound = { kind: event.kind, text: event.text, mediaId: event.mediaId } as const;
     const selected = chooseFlow(await publishedFlows(tx, event.connectionId), inbound, intent);
     if (!selected) return null;
     const run = await tx.flowRun.create({ data: { automationId: selected.automationId, versionId: selected.versionId, connectionId: event.connectionId, sourceEventId: event.id, currentEventId: event.id, participantId, authorizationAt: event.authorizationAt, lastInteractionAt: event.occurredAt, currentNode: selected.graph.start, lastText: event.text } });
@@ -202,8 +212,10 @@ async function runEligible(tx: Prisma.TransactionClient, run: Run) {
   const now = new Date();
   const event = await tx.instagramAutomationEvent.findUnique({ where: { id: run.currentEventId }, include: eventInclude });
   if (!event || event.status === 'DELETED' || event.connectionId !== run.connectionId || !run.automation.enabled || run.automation.archivedAt || run.automation.connectionId !== run.connectionId || run.version.automationId !== run.automationId ||
-    run.authorizationAt.getTime() !== run.connection.authorizedAt.getTime() || !activeConnection(run.connection, event.kind, now) || !instagramMessagingWindowOpen(event.kind === 'COMMENT' ? 'COMMENT' : 'DM', run.lastInteractionAt, now)) return null;
-  if (run.participantId && (event.kind !== 'DM' || event.senderId !== run.participantId || await contactAutomationPaused(tx, run.connectionId, run.participantId, run.authorizationAt))) return null;
+    run.authorizationAt.getTime() !== run.connection.authorizedAt.getTime() || !automationKind(event.kind) || !activeConnection(run.connection, event.kind, now) || !instagramMessagingWindowOpen(event.kind, run.lastInteractionAt, now)) return null;
+  if (event.kind === 'LIVE_COMMENT' && (!eventAllowed(event, now) || validateFlowGraph(run.version.graph).graph?.trigger.kind !== 'LIVE_COMMENT' || run.sequence !== 0)) return null;
+  if (event.kind === 'DM' && (!run.participantId || event.senderId !== run.participantId || await contactAutomationPaused(tx, run.connectionId, run.participantId, run.authorizationAt))) return null;
+  if (event.kind !== 'DM' && run.participantId) return null;
   return event;
 }
 
@@ -213,7 +225,8 @@ async function finishEvent(tx: Prisma.TransactionClient, run: Run, status: strin
 
 async function stopRun(tx: Prisma.TransactionClient, run: Run, status: string, errorCode?: string) {
   await tx.flowRun.updateMany({ where: { id: run.id }, data: { status, currentNode: null, dueAt: null, lastText: null } });
-  await finishEvent(tx, run, status === 'CANCELLED' || status === 'COMPLETED' ? 'RECEIVED' : status, errorCode);
+  const isLive = validateFlowGraph(run.version.graph).graph?.trigger.kind === 'LIVE_COMMENT';
+  await finishEvent(tx, run, status === 'CANCELLED' && isLive ? 'SKIPPED' : status === 'CANCELLED' || status === 'COMPLETED' ? 'RECEIVED' : status, errorCode);
 }
 
 async function claimStep(runId: string, sequence: number) {
@@ -228,7 +241,7 @@ async function claimStep(runId: string, sequence: number) {
     const graph = validateFlowGraph(run.version.graph).graph;
     const node = graph?.nodes.find(item => item.id === run.currentNode);
     const event = node ? await runEligible(tx, run) : null;
-    if (!node || !event) { await stopRun(tx, run, 'CANCELLED', 'flow_ineligible'); return null; }
+    if (!node || !event || graph?.trigger.kind !== event.kind) { await stopRun(tx, run, 'CANCELLED', 'flow_ineligible'); return null; }
     await tx.flowStepRun.create({ data: { runId, nodeId: node.id, sequence, status: 'PROCESSING' } });
     await tx.flowRun.update({ where: { id: runId }, data: { status: 'PROCESSING', dueAt: null } });
     return { run, event, graph: graph!, node };
@@ -328,7 +341,7 @@ async function performStep(claim: StepClaim): Promise<Parameters<typeof complete
   }
   let metaMessageId: string;
   try {
-    const recipient = event.kind === 'COMMENT' ? { comment_id: event.externalId } : { id: run.participantId! };
+    const recipient = event.kind === 'DM' ? { id: run.participantId! } : { comment_id: event.externalId };
     ({ messageId: metaMessageId } = urlButtons?.length ? await sendInstagramMessage(token, run.connection.instagramId, recipient, text, undefined, urlButtons) : node.type === 'message' && node.quickReplies?.length ? await sendInstagramMessage(token, run.connection.instagramId, recipient, text, node.quickReplies) : await sendInstagramMessage(token, run.connection.instagramId, recipient, text));
   } catch (error) {
     return { status: error instanceof InstagramMessagingError && !error.uncertain ? 'FAILED' : 'UNCERTAIN', next: null, errorCode: 'send_failed', text };
@@ -362,8 +375,18 @@ export async function maintainFlowRuns(now = new Date()) {
   const stale = new Date(now.getTime() - 10 * 60_000);
   await portalDb.flowStepRun.updateMany({ where: { status: 'PROCESSING', updatedAt: { lt: stale } }, data: { status: 'UNCERTAIN', errorCode: 'stale_claim' } });
   await portalDb.flowRun.updateMany({ where: { status: 'PROCESSING', updatedAt: { lt: stale } }, data: { status: 'UNCERTAIN', lastText: null, currentNode: null } });
+  const expiredLive = new Date(now.getTime() - INSTAGRAM_LIVE_COMMENT_WINDOW_MS);
+  // Live runs never wait for a response or schedule another send. Cancel stale
+  // READY claims whose original event aged out before redispatching pending runs.
+  const staleLiveWhere = { status: 'READY', lastInteractionAt: { lte: expiredLive }, version: { graph: { path: ['trigger', 'kind'], equals: 'LIVE_COMMENT' } } } satisfies Prisma.FlowRunWhereInput;
+  const staleLive = await portalDb.flowRun.findMany({ where: staleLiveWhere, select: { id: true, connection: { select: { memberId: true } } }, take: 20 });
+  for (const item of staleLive) await portalDb.$transaction(async tx => {
+    if (!(await tx.portalMember.updateMany({ where: { id: item.connection.memberId }, data: { loginAttempts: { increment: 0 } } })).count) return;
+    const run = await tx.flowRun.findFirst({ where: { id: item.id, ...staleLiveWhere }, include: runInclude });
+    if (run) await stopRun(tx, run, 'CANCELLED', 'expired_window');
+  });
   await portalDb.flowRun.updateMany({ where: { status: { in: ['READY', 'WAITING', 'DELAYED'] }, lastInteractionAt: { lt: new Date(now.getTime() - 24 * 3600000) } }, data: { status: 'CANCELLED', lastText: null, currentNode: null } });
   await portalDb.flowRun.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 30 * 86400000) } } });
-  const runs = await portalDb.flowRun.findMany({ where: { OR: [{ status: 'READY' }, { status: 'DELAYED', dueAt: { lte: now } }] }, select: { id: true, sequence: true, dueAt: true }, take: 20, orderBy: { updatedAt: 'asc' } });
+  const runs = await portalDb.flowRun.findMany({ where: { OR: [{ status: 'READY' }, { status: 'DELAYED', dueAt: { lte: now } }], NOT: staleLiveWhere }, select: { id: true, sequence: true, dueAt: true }, take: 20, orderBy: { updatedAt: 'asc' } });
   await Promise.allSettled(runs.map(run => queueFlowRun(run.id, run.sequence, run.dueAt ?? now)));
 }

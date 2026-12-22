@@ -1,9 +1,9 @@
 import { newFlowGraph, type FlowGraph } from './flow-engine-graph';
 import type { QuickCampaign } from './flow-quick-campaign';
 
-export type TemplateCategory = 'comments' | 'stories' | 'messages' | 'ai' | 'sales';
+export type TemplateCategory = 'comments' | 'stories' | 'messages' | 'ai' | 'sales' | 'live';
 export type TemplateGoal = 'audience' | 'engagement' | 'traffic' | 'sales';
-export type TemplateSource = 'comment' | 'dm' | 'story';
+export type TemplateSource = 'comment' | 'dm' | 'story' | 'live';
 export type GuidedTemplatePreset = {
   title?: string;
   matching?: QuickCampaign['matching'];
@@ -81,6 +81,9 @@ export const flowTemplateGallery: FlowTemplate[] = [
   } },
   { id: 'reel-catalog', title: 'Ofrecé un producto destacado en reels', description: 'Respondé en privado a los comentarios sobre un producto con el detalle vinculado al catálogo.', category: 'comments', source: 'comment', goals: ['engagement', 'traffic', 'sales'], mode: 'advanced', setup: 'Seleccioná un reel que tenga un producto asociado en Catálogo y adaptá la palabra clave.', graph: {
     trigger: comment('producto'), start: 'product', nodes: [{ id: 'product', type: 'product', next: null }],
+  } },
+  { id: 'live-reply', title: 'Respuesta durante un vivo', description: 'Mandá información o un enlace por privado a las personas que comentan mientras estás transmitiendo.', category: 'live', source: 'live', goals: ['engagement', 'traffic', 'sales'], mode: 'guided', guided: { template: 'live-reply', preset: { title: 'Responder durante un vivo', matching: 'smart', keyword: 'info', text: '¡Gracias por participar del vivo! Acá te compartimos la información que pediste.' } }, setup: 'Elegí una palabra clave o todos los comentarios. Instagram permite enviar una única respuesta privada durante el vivo; podés agregar enlaces en el texto.', graph: {
+    trigger: { ...newFlowGraph('LIVE_COMMENT').trigger, keyword: 'info' }, start: 'reply', nodes: [{ id: 'reply', type: 'message', text: '¡Gracias por participar del vivo! Acá te compartimos la información que pediste.', next: null }],
   } },
   { id: 'dm-follow-up', title: 'Enviá un seguimiento de una consulta', description: 'Respondé una solicitud de seguimiento y programá un recordatorio breve si continúa habilitada la ventana de mensajería.', category: 'messages', source: 'dm', goals: ['engagement', 'sales'], mode: 'advanced', setup: 'Adaptá los mensajes y la demora. Se verificará la elegibilidad de Instagram antes de enviar el recordatorio.', graph: {
     trigger: dm('seguimiento', 'exact'), start: 'reply', nodes: [{ id: 'reply', type: 'message', text: '¡Gracias! Te escribiremos nuevamente en un rato para saber si necesitás más ayuda.', next: 'delay' }, { id: 'delay', type: 'delay', minutes: 60, next: 'reminder' }, { id: 'reminder', type: 'message', text: '¿Pudiste resolver tu consulta? Si tenés más dudas, escribinos por acá.', next: null }],

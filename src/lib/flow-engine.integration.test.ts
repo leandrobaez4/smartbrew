@@ -17,10 +17,11 @@ vi.mock('./instagram-comment-validation', () => ({ validateInstagramComment: moc
 import { portalDb } from './portal';
 import { sealToken } from './portal-crypto';
 import { flowTemplates, newFlowGraph } from './flow-engine-graph';
-import { executeFlowRun } from './flow-engine';
+import { executeFlowRun, maintainFlowRuns } from './flow-engine';
 import { hasPendingNextPost, setAutomationArchived } from './flow-organization';
 import { ingestInstagramAutomationEvent, processInstagramAutomationEvent } from './instagram-automation';
 import { INSTAGRAM_AUTOMATION_SCOPES } from './instagram-login';
+import { INSTAGRAM_LIVE_COMMENT_WINDOW_MS } from './instagram-automation-events';
 
 describe.skipIf(!testUrl)('Flow graph execution on disposable PostgreSQL', () => {
   const suffix = randomUUID();
@@ -145,6 +146,43 @@ describe.skipIf(!testUrl)('Flow graph execution on disposable PostgreSQL', () =>
     expect(mock.nextPost).toHaveBeenCalledTimes(1);
     expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { comment_id: '5002' }, expect.any(String));
     expect((await comment('5003', '4003')).status).toBe('SKIPPED');
+
+    const liveGraph = { ...newFlowGraph('LIVE_COMMENT'), trigger: { ...newFlowGraph('LIVE_COMMENT').trigger, keyword: 'info' } };
+    const live = await portalDb.flowAutomation.create({ data: { connectionId: connection.id, title: 'Respuesta en vivo', draft: liveGraph as Prisma.InputJsonValue } });
+    const liveVersion = await portalDb.flowVersion.create({ data: { automationId: live.id, number: 1, graph: liveGraph as Prisma.InputJsonValue } });
+    await portalDb.flowAutomation.update({ where: { id: live.id }, data: { enabled: true, publishedVersionId: liveVersion.id } });
+    // An ordinary rule with the same keyword must never intercept live replies.
+    await portalDb.instagramAutomationRule.create({ data: { connectionId: connection.id, kind: 'COMMENT', keyword: 'info', responseText: 'No es la respuesta del vivo', enabled: true } });
+    const liveAt = new Date(Date.now() - 5_000);
+    const liveInput = { accountId, kind: 'LIVE_COMMENT' as const, externalId: '6001', senderId: '9261', mediaId: '4001', text: 'Info por favor', occurredAt: liveAt, deleted: false };
+    await ingestInstagramAutomationEvent(liveInput);
+    const liveEvent = await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { connectionId_kind_externalId: { connectionId: connection.id, kind: 'LIVE_COMMENT', externalId: '6001' } } });
+    expect(liveEvent.status).toBe('QUEUED');
+    const commentValidationCalls = mock.validateComment.mock.calls.length;
+    await Promise.all([processInstagramAutomationEvent(liveEvent.id), processInstagramAutomationEvent(liveEvent.id)]);
+    expect(mock.send).toHaveBeenCalledTimes(7);
+    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { comment_id: '6001' }, expect.stringContaining('Gracias por tu interés'));
+    expect(mock.publicReply).not.toHaveBeenCalled();
+    expect(mock.validateComment).toHaveBeenCalledTimes(commentValidationCalls);
+    const liveRun = await portalDb.flowRun.findUniqueOrThrow({ where: { sourceEventId: liveEvent.id } });
+    expect(liveRun.automationId).toBe(live.id);
+    expect(liveRun.participantId).toBeNull();
+    expect(liveRun.status).toBe('COMPLETED');
+    expect(await portalDb.flowContact.count({ where: { connectionId: connection.id, instagramScopedId: liveInput.senderId } })).toBe(0);
+    // A queued notification may age out before dispatch. Recheck both event and run.
+    const stale = await portalDb.instagramAutomationEvent.create({ data: { connectionId: connection.id, kind: 'LIVE_COMMENT', externalId: '6002', senderId: liveInput.senderId, mediaId: liveInput.mediaId, text: liveInput.text, status: 'QUEUED', authorizationAt: connection.authorizedAt, occurredAt: new Date(Date.now() - INSTAGRAM_LIVE_COMMENT_WINDOW_MS - 1000) } });
+    await processInstagramAutomationEvent(stale.id);
+    expect(mock.send).toHaveBeenCalledTimes(7);
+
+    const oldEvent = await portalDb.instagramAutomationEvent.create({ data: { connectionId: connection.id, kind: 'LIVE_COMMENT', externalId: '6003', senderId: liveInput.senderId, mediaId: liveInput.mediaId, text: liveInput.text, status: 'PROCESSING', authorizationAt: connection.authorizedAt, occurredAt: stale.occurredAt } });
+    const oldRun = await portalDb.flowRun.create({ data: { automationId: live.id, versionId: liveVersion.id, connectionId: connection.id, sourceEventId: oldEvent.id, currentEventId: oldEvent.id, authorizationAt: connection.authorizedAt, lastInteractionAt: stale.occurredAt, currentNode: liveGraph.start, lastText: liveInput.text } });
+    const queuedRuns = mock.queueRun.mock.calls.length;
+    await maintainFlowRuns();
+    expect((await portalDb.flowRun.findUniqueOrThrow({ where: { id: oldRun.id } })).status).toBe('CANCELLED');
+    expect((await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { id: oldEvent.id } })).status).toBe('SKIPPED');
+    expect(mock.queueRun).toHaveBeenCalledTimes(queuedRuns);
+    expect(await executeFlowRun(oldRun.id, oldRun.sequence)).toBe('UNAVAILABLE');
+    expect(mock.send).toHaveBeenCalledTimes(7);
 
   });
 });

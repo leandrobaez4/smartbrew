@@ -25,12 +25,13 @@ export function RefreshActivity() {
   return <button type="button" className={secondary} onClick={() => router.refresh()}><RefreshCw className="size-4" />Actualizar actividad</button>;
 }
 
-export function SubscriptionForm({ connection }: { connection: Connection }) {
+export function SubscriptionForm({ connection, refreshLive = false }: { connection: Connection; refreshLive?: boolean }) {
   const [state, action, pending] = useActionState(connectInstagramAutomation, initialState);
   return <form action={action} className="space-y-3">
     <ConnectionFields connection={connection} />
-    <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required disabled={pending} className="mt-1 size-4 shrink-0 accent-indigo-500" />Autorizo la recepción de mensajes y comentarios de @{connection.username} en SmartBrew.</label>
-    <button disabled={pending} className={primary}>{pending ? 'Conectando…' : 'Habilitar recepción de mensajes y comentarios'}</button>
+    {refreshLive && <input type="hidden" name="refreshLive" value="yes" />}
+    <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required disabled={pending} className="mt-1 size-4 shrink-0 accent-indigo-500" />Autorizo la recepción de mensajes y comentarios, incluidos los vivos, de @{connection.username} en SmartBrew.</label>
+    <button disabled={pending} className={refreshLive ? secondary : primary}>{pending ? 'Conectando…' : refreshLive ? 'Actualizar recepción (incluye vivos)' : 'Habilitar recepción de mensajes y comentarios'}</button>
     <Notice state={state} />
   </form>;
 }

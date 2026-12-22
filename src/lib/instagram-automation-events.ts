@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export type InstagramAutomationKind = 'DM' | 'COMMENT';
+export type InstagramAutomationKind = 'DM' | 'COMMENT' | 'LIVE_COMMENT';
+export const INSTAGRAM_LIVE_COMMENT_WINDOW_MS = 2 * 60_000;
 
 export type InstagramInboundEvent = {
   accountId: string;
@@ -39,7 +40,8 @@ export function validInstagramAutomatedReplyText(text: unknown): text is string 
 
 export function instagramMessagingWindowOpen(kind: InstagramAutomationKind, happenedAt: Date, now = new Date()) {
   const elapsed = now.getTime() - happenedAt.getTime();
-  return Number.isFinite(elapsed) && elapsed >= 0 && elapsed < (kind === 'DM' ? 24 : 7 * 24) * 3600_000;
+  const window = kind === 'LIVE_COMMENT' ? INSTAGRAM_LIVE_COMMENT_WINDOW_MS : (kind === 'DM' ? 24 : 7 * 24) * 3600_000;
+  return Number.isFinite(elapsed) && elapsed >= 0 && elapsed < window;
 }
 
 export function verifyInstagramWebhookSignature(raw: string | Buffer, signature: string | null, secret: string) {
@@ -64,13 +66,13 @@ function parseComment(accountId: string, entry: WebhookRecord, candidate: unknow
   const externalId = value?.id ?? value?.comment_id;
   const senderId = from?.id;
   const mediaId = media?.id;
-  // Live comments have a different reply window. Ignore them in this product.
-  if (change?.field !== 'comments' || !numericId(externalId) || !numericId(senderId) || !numericId(mediaId)) return null;
+  if ((change?.field !== 'comments' && change?.field !== 'live_comments') || !numericId(externalId) || !numericId(senderId) || !numericId(mediaId)) return null;
+  const kind = change.field === 'live_comments' ? 'LIVE_COMMENT' : 'COMMENT';
   if (senderId === accountId || senderId === from?.self_ig_scoped_id || value?.is_deleted === true) return null;
   const occurredAt = webhookDate(entry.time, now);
   const text = inputText(value?.text);
-  if (!occurredAt || !instagramMessagingWindowOpen('COMMENT', occurredAt, now) || text === null) return null;
-  return { accountId, kind: 'COMMENT', externalId, senderId, mediaId, text, occurredAt, deleted: false,
+  if (!occurredAt || !instagramMessagingWindowOpen(kind, occurredAt, now) || text === null) return null;
+  return { accountId, kind, externalId, senderId, mediaId, text, occurredAt, deleted: false,
     username: typeof from?.username === 'string' ? from.username.slice(0, 100) : undefined };
 }
 
@@ -124,7 +126,7 @@ export function parseInstagramAutomationEvents(body: unknown, now = new Date()):
 // Kept distinct from the tenant queue. The legacy bot must never accept an
 // event intended for an arbitrary customer account.
 export function legacyInstagramPayload(event: InstagramInboundEvent) {
-  if (event.deleted || !event.text) return null;
+  if (event.deleted || !event.text || event.kind === 'LIVE_COMMENT') return null;
   if (event.kind === 'COMMENT') return { type: 'comment' as const, data: { value: { id: event.externalId, text: event.text, media: { id: event.mediaId ?? undefined }, from: { id: event.senderId, username: event.username } } } };
   return { type: 'dm' as const, data: { sender: { id: event.senderId }, recipient: { id: event.accountId }, timestamp: event.occurredAt.getTime(), message: { mid: event.externalId, text: event.text } } };
 }

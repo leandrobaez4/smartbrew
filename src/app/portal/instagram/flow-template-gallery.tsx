@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import {
   ArrowLeft, ArrowRight, Bot, Camera, ChevronRight, FilePlus2, Link2,
-  MessageCircle, MessageSquareText, Search, Sparkles, UsersRound,
+  MessageCircle, MessageSquareText, Radio, Search, Sparkles, UsersRound,
   type LucideIcon,
 } from 'lucide-react';
+import { FlowFollowersCard } from './flow-followers-card';
 import { flowTemplateGallery, type FlowTemplate } from '@/lib/flow-templates';
 
 const featuredIds = ['comment-links', 'story-links', 'default-dm'];
@@ -16,6 +17,8 @@ const filters = [
   { id: 'source-comment', label: 'Publicaciones y reels' },
   { id: 'source-dm', label: 'Mensajes privados' },
   { id: 'source-story', label: 'Historias' },
+  { id: 'source-live', label: 'Comentarios en vivo' },
+  { id: 'source-follow', label: 'Nuevos seguidores' },
   { id: 'guided', label: 'Con asistente' },
   { id: 'advanced', label: 'Con editor visual' },
   { id: 'sequences', label: 'Varios pasos' },
@@ -24,12 +27,13 @@ const filters = [
 type Filter = typeof filters[number]['id'];
 const legacyFilters: Record<string, Filter> = {
   comments: 'source-comment', stories: 'source-story', messages: 'source-dm',
-  sales: 'goal-sales', 'mode-guided': 'guided', 'mode-advanced': 'advanced',
+  sales: 'goal-sales', live: 'source-live', 'mode-guided': 'guided', 'mode-advanced': 'advanced',
 };
 
 const sourceStyles: Record<FlowTemplate['source'], { Icon: LucideIcon; style: string; label: string }> = {
   comment: { Icon: MessageCircle, style: 'bg-[var(--flow-soft)] text-[var(--flow-primary)]', label: 'Comentarios' },
   dm: { Icon: MessageSquareText, style: 'bg-[var(--flow-cream)] text-[var(--flow-ink)]', label: 'Mensajes directos' },
+  live: { Icon: Radio, style: 'bg-[var(--flow-copper-soft)] text-[var(--flow-copper-ink)]', label: 'En vivo' },
   story: { Icon: Camera, style: 'bg-[var(--flow-copper-soft)] text-[var(--flow-copper-ink)]', label: 'Historias' },
 };
 
@@ -107,11 +111,12 @@ function BlankFlowChooser() {
   return <section className="space-y-5">
     <Link href="/portal/instagram?view=flows&category=all" className="inline-flex items-center gap-2 text-sm font-medium text-[var(--flow-muted)]"><ArrowLeft size={16}/> Volver a plantillas</Link>
     <div><h2 className="text-2xl font-semibold tracking-tight text-[var(--flow-ink)]">Elegí cómo empezará tu flujo</h2><p className="mt-1.5 text-sm text-[var(--flow-muted)]">Seleccioná la interacción que iniciará tu automatización y definí los pasos en el editor visual.</p></div>
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {([
         ['comment', 'Comentario en una publicación o reel', 'Envía una respuesta privada a quien comenta.'],
         ['dm', 'Mensaje privado', 'Inicia una conversación por Instagram Direct.'],
         ['story', 'Respuesta a una historia', 'Entabla una conversación al recibir una respuesta o reacción.'],
+        ['live', 'Comentario durante un vivo', 'Envía un único mensaje privado mientras transmitís.'],
       ] as const).map(([source, title, description]) => {
         const { Icon, style } = sourceStyles[source];
         return <article key={source} className="flex min-w-0 flex-col rounded-2xl border border-[var(--flow-line)] bg-white p-5">
@@ -130,6 +135,8 @@ export function FlowTemplateGallery({ category: requested, search, connected }: 
   const filter = filters.find(item => item.id === requested)?.id ?? legacy ?? 'all';
   const text = normalize(search);
   const candidates = flowTemplateGallery.filter(item => matchesFilter(item, filter) && (!text || normalize(`${item.title} ${item.description} ${sourceStyles[item.source].label}`).includes(text)));
+  const showFollowerBeta = ['all', 'goal-audience', 'source-follow'].includes(filter) &&
+    (!text || normalize('Dar la bienvenida a nuevos seguidores, saludo al seguir la cuenta Instagram Meta').includes(text));
   const isDefault = filter === 'all' && !search;
   const featured = isDefault ? featuredIds.flatMap(id => candidates.filter(item => item.id === id)) : [];
   const remaining = candidates.filter(item => !featured.some(feature => feature.id === item.id));
@@ -157,7 +164,7 @@ export function FlowTemplateGallery({ category: requested, search, connected }: 
         </form>
         <nav aria-label="Filtros de plantillas" className="grid gap-4 border-t border-[var(--flow-line)] pt-4 lg:grid-cols-2">
           <FilterGroup ids={['all', 'goal-audience', 'goal-engagement', 'goal-traffic', 'goal-sales']} label="Por objetivo" selected={filter} search={search}/>
-          <FilterGroup ids={['source-comment', 'source-dm', 'source-story']} label="Por tipo de interacción" selected={filter} search={search}/>
+          <FilterGroup ids={['source-comment', 'source-dm', 'source-story', 'source-live', 'source-follow']} label="Por tipo de interacción" selected={filter} search={search}/>
           <div className="lg:col-span-2">
             <FilterGroup ids={['guided', 'advanced', 'sequences', 'ai']} label="Por forma de creación" selected={filter} search={search}/>
           </div>
@@ -167,14 +174,14 @@ export function FlowTemplateGallery({ category: requested, search, connected }: 
         <h3 className="text-lg font-semibold text-[var(--flow-ink)]">Para empezar</h3>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{featured.map(template => <TemplateCard key={template.id} template={template} connected={connected} featured/>)}</div>
       </div>}
-      {remaining.length > 0 && <div className="space-y-3">
+      {(remaining.length > 0 || showFollowerBeta) && <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-semibold text-[var(--flow-ink)]">{featured.length ? 'Más ideas para tu negocio' : 'Plantillas disponibles'}</h3>
-          {!isDefault && <span className="text-xs text-[var(--flow-muted)]">{candidates.length} {candidates.length === 1 ? 'resultado' : 'resultados'}</span>}
+          {!isDefault && <span className="text-xs text-[var(--flow-muted)]">{candidates.length + Number(showFollowerBeta)} {candidates.length + Number(showFollowerBeta) === 1 ? 'resultado' : 'resultados'}</span>}
         </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{remaining.map(template => <TemplateCard key={template.id} template={template} connected={connected}/>)}</div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{remaining.map(template => <TemplateCard key={template.id} template={template} connected={connected}/>)}{showFollowerBeta && <FlowFollowersCard/>}</div>
       </div>}
-      {!candidates.length && <div className="rounded-2xl border border-dashed border-[var(--flow-line)] bg-white px-6 py-10 text-center">
+      {!candidates.length && !showFollowerBeta && <div className="rounded-2xl border border-dashed border-[var(--flow-line)] bg-white px-6 py-10 text-center">
         <Search className="mx-auto mb-3 text-[var(--flow-muted)]" size={24}/>
         <h3 className="font-semibold text-[var(--flow-ink)]">No encontramos una coincidencia</h3>
         <p className="mt-1 text-sm text-[var(--flow-muted)]">Probá con otro término o explorá todas las plantillas.</p>

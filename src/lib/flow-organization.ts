@@ -11,7 +11,9 @@ export async function cancelPendingAutomationRuns(tx: Prisma.TransactionClient, 
   const runIds = pending.map(run => run.id);
   await tx.flowStepRun.updateMany({ where: { runId: { in: runIds }, status: 'WAITING' }, data: { status: 'CANCELLED', errorCode: 'automation_paused' } });
   await tx.flowRun.updateMany({ where: { id: { in: runIds } }, data: { status: 'CANCELLED', currentNode: null, lastText: null, dueAt: null } });
-  await tx.instagramAutomationEvent.updateMany({ where: { id: { in: pending.map(run => run.currentEventId) }, status: 'PROCESSING' }, data: { status: 'RECEIVED', errorCode: 'automation_paused' } });
+  const eventIds = pending.map(run => run.currentEventId);
+  await tx.instagramAutomationEvent.updateMany({ where: { id: { in: eventIds }, status: 'PROCESSING', kind: 'LIVE_COMMENT' }, data: { status: 'SKIPPED', errorCode: 'automation_paused' } });
+  await tx.instagramAutomationEvent.updateMany({ where: { id: { in: eventIds }, status: 'PROCESSING', kind: { not: 'LIVE_COMMENT' } }, data: { status: 'RECEIVED', errorCode: 'automation_paused' } });
 }
 
 export async function setAutomationArchived(tx: Prisma.TransactionClient, connectionId: string, id: string, archive: boolean, expected: string) {

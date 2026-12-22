@@ -22,7 +22,7 @@ const nodeSchema = z.discriminatedUnion('type', [
 ]);
 
 const graphSchema = z.object({
-  trigger: z.object({ kind: z.enum(['DM', 'COMMENT']), mode: z.enum(['exact', 'smart', 'contains', 'word', 'starts', 'intent', 'any', 'emoji']), keyword: z.string().trim().max(80), mediaId: z.string().regex(/^\d{1,32}$/).nullable(), storyReply: z.boolean().optional(), nextPost: z.boolean().optional(), publicReply: z.string().trim().max(900).nullable() }),
+  trigger: z.object({ kind: z.enum(['DM', 'COMMENT', 'LIVE_COMMENT']), mode: z.enum(['exact', 'smart', 'contains', 'word', 'starts', 'intent', 'any', 'emoji']), keyword: z.string().trim().max(80), mediaId: z.string().regex(/^\d{1,32}$/).nullable(), storyReply: z.boolean().optional(), nextPost: z.boolean().optional(), publicReply: z.string().trim().max(900).nullable() }),
   start: ref,
   nodes: z.array(nodeSchema).min(1).max(20),
   layout: z.record(ref, z.object({ x: z.number().int().min(12).max(6000), y: z.number().int().min(12).max(6000) })).optional(),
@@ -49,9 +49,10 @@ export function validateFlowGraph(data: unknown): { graph: FlowGraph; error?: ne
   if ((trigger.mode === 'smart' || (trigger.storyReply && !['any', 'emoji', 'intent'].includes(trigger.mode))) && !trigger.keyword.split(',').some(term => term.trim())) return { error: 'Ingresá al menos una palabra o frase.' };
   if (trigger.kind === 'DM' && (trigger.publicReply || (trigger.mediaId && !trigger.storyReply))) return { error: 'Una respuesta pública requiere comentario. El ID de historia requiere activar el disparador de historias.' };
   if (trigger.mode === 'emoji' && !trigger.storyReply) return { error: 'Las reacciones con emoji requieren un disparador de historias.' };
-  if (trigger.kind === 'COMMENT' && trigger.storyReply) return { error: 'La respuesta a historias requiere mensajes directos.' };
+  if (trigger.kind !== 'DM' && trigger.storyReply) return { error: 'La respuesta a historias requiere mensajes directos.' };
   if (trigger.nextPost && (trigger.kind !== 'COMMENT' || trigger.mediaId)) return { error: 'Próxima publicación requiere un disparador de comentario sin publicación específica.' };
-  if (trigger.kind === 'COMMENT' && trigger.mode === 'intent') return { error: 'La intención con IA está disponible para mensajes directos.' };
+  if (trigger.kind !== 'DM' && trigger.mode === 'intent') return { error: 'La intención con IA está disponible para mensajes directos.' };
+  if (trigger.kind === 'LIVE_COMMENT' && trigger.publicReply) return { error: 'Los comentarios de un vivo solo permiten una respuesta privada inicial.' };
   if (trigger.publicReply && new TextEncoder().encode(trigger.publicReply).length > 1000) return { error: 'Respuesta pública demasiado larga.' };
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   if (nodes.size !== graph.nodes.length || !nodes.has(graph.start)) return { error: 'El flujo necesita pasos únicos y un inicio válido.' };
@@ -60,6 +61,10 @@ export function validateFlowGraph(data: unknown): { graph: FlowGraph; error?: ne
   // A private reply to a comment does not establish the sender's DM identity or
   // open the messaging window. A separate DM automation can receive the reply.
   if (trigger.kind === 'COMMENT' && (graph.nodes.length !== 1 || !['message', 'product'].includes(nodes.get(graph.start)!.type))) return { error: 'Un comentario permite una única respuesta privada. Creá otro flujo de DM para continuar cuando la persona responda.' };
+  if (trigger.kind === 'LIVE_COMMENT') {
+    const first = nodes.get(graph.start);
+    if (graph.nodes.length !== 1 || first?.type !== 'message' || first.next !== null || first.quickReplies?.length || first.urlButtons?.length) return { error: 'Un comentario en vivo requiere una única respuesta privada de texto durante la transmisión.' };
+  }
   const visited = new Set<string>();
   const visiting = new Set<string>();
   let invalid = false;
@@ -110,7 +115,7 @@ export function applyFlowTag(tags: readonly string[], tag: string, operation: 'a
   return [...new Set([...tags, tag])].slice(0, 100);
 }
 
-export function newFlowGraph(kind: 'DM' | 'COMMENT' = 'DM'): FlowGraph {
+export function newFlowGraph(kind: FlowGraph['trigger']['kind'] = 'DM'): FlowGraph {
   return {
     trigger: { kind, mode: 'smart', keyword: 'info', mediaId: null, publicReply: null },
     start: 'welcome',

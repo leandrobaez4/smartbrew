@@ -10,14 +10,14 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-it('subscribes only the selected account to messages and comments using its own token', async () => {
+it('subscribes only the selected account to messages, comments and live comments using its own token', async () => {
   const fetchMock = vi.fn().mockResolvedValue(Response.json({ success: true }));
   vi.stubGlobal('fetch', fetchMock);
   await subscribeInstagramAutomation('token-client-a', '111');
   expect(fetchMock).toHaveBeenCalledWith('https://graph.instagram.com/v27.0/111/subscribed_apps', expect.objectContaining({
     method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer token-client-a' }),
   }));
-  expect(String(fetchMock.mock.calls[0][1].body)).toBe('subscribed_fields=messages%2Ccomments');
+  expect(String(fetchMock.mock.calls[0][1].body)).toBe('subscribed_fields=messages%2Ccomments%2Clive_comments');
 });
 
 it('requires an explicit subscription success from Meta', async () => {

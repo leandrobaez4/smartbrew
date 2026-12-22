@@ -85,7 +85,7 @@ export default function AutomationPanel({ connection, now }: { connection: Conne
 }
 
 const filters = [
-  { id: 'all', label: 'Todas' }, { id: 'DM', label: 'Mensajes' }, { id: 'COMMENT', label: 'Comentarios' }, { id: 'pending', label: 'Pendientes' },
+  { id: 'all', label: 'Todas' }, { id: 'DM', label: 'Mensajes' }, { id: 'COMMENT', label: 'Comentarios' }, { id: 'LIVE_COMMENT', label: 'Comentarios de vivos' }, { id: 'pending', label: 'Pendientes' },
 ];
 export function ActivityPanel({ connection, now, filter }: { connection: Connection; now: Date; filter?: string }) {
   const { ready } = automationReadiness(connection, now);
@@ -97,9 +97,9 @@ export function ActivityPanel({ connection, now, filter }: { connection: Connect
     <div className="flex gap-1 overflow-x-auto rounded-xl border border-white/7 bg-[#121420] p-1" aria-label="Filtrar actividad">{filters.map(option => <Link key={option.id} href={option.id === 'all' ? dashboardHref('activity') : `${dashboardHref('activity')}&filter=${option.id}`} aria-current={selected === option.id ? 'page' : undefined} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium ${selected === option.id ? 'bg-indigo-500/15 text-indigo-200' : 'text-slate-400 hover:text-white'}`}>{option.label}</Link>)}</div>
     {connection.events.length === 0 ? <EmptyActivity username={connection.username} /> : events.length === 0 ? <p className="rounded-xl border border-dashed border-white/10 p-8 text-center text-sm text-slate-400">No hay interacciones con este filtro entre los registros recientes.</p> : null}
     <div className="space-y-3">{events.map(event => <article key={`${event.id}:${event.status}`} className="space-y-4 rounded-xl border border-white/8 bg-[#121420] p-4 text-sm sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><EventIcon kind={event.kind} /><div><h3 className="font-semibold text-white">{event.kind === 'DM' ? 'Mensaje directo' : 'Comentario'}</h3><time dateTime={event.occurredAt.toISOString()} className="mt-1 block text-xs text-slate-400">{displayDate(event.occurredAt)}</time></div></div><StatusPill status={event.status} /></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><EventIcon kind={event.kind} /><div><h3 className="font-semibold text-white">{event.kind === 'DM' ? 'Mensaje directo' : event.kind === 'LIVE_COMMENT' ? 'Comentario en vivo' : 'Comentario'}</h3><time dateTime={event.occurredAt.toISOString()} className="mt-1 block text-xs text-slate-400">{displayDate(event.occurredAt)}</time></div></div><StatusPill status={event.status} /></div>
       {event.status !== 'DELETED' && <div className="space-y-3">
-        <div className="flex flex-wrap gap-3 text-xs text-slate-400">{event.senderId && <span>Remitente de Instagram · •••{event.senderId.slice(-6)}</span>}{event.mediaId && <span className="break-all">Publicación · {event.mediaId}</span>}</div>
+        <div className="flex flex-wrap gap-3 text-xs text-slate-400">{event.senderId && <span>Remitente de Instagram · •••{event.senderId.slice(-6)}</span>}{event.mediaId && <span className="break-all">{event.kind === 'LIVE_COMMENT' ? 'Transmisión' : 'Publicación'} · {event.mediaId}</span>}</div>
         <div className="rounded-lg border border-white/6 bg-white/3 p-3"><p className="text-xs font-medium text-slate-400">Recibido</p><p className="mt-1 whitespace-pre-wrap break-words text-slate-200">{event.text || 'Interacción sin texto disponible.'}</p></div>
         {event.responseText && <div className="rounded-lg border border-indigo-500/15 bg-indigo-500/7 p-3"><p className="text-xs font-medium text-indigo-300">Respuesta privada</p><p className="mt-1 whitespace-pre-wrap break-words text-slate-200">{event.responseText}</p></div>}
         {event.messageId && <p className="break-all text-xs text-slate-400">ID devuelto por Meta · {event.messageId}</p>}

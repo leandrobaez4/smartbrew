@@ -73,6 +73,7 @@ function knownError(error: unknown) {
 export async function connectInstagramAutomation(_state: FormState, form: FormData): Promise<FormState> {
   const session = await requirePersonalFlowWorkspace();
   const ref = connectionRef(form);
+  const refreshLive = field(form, 'refreshLive') === 'yes';
   if (!ref || field(form, 'confirm') !== 'yes') return { message: 'Confirmá la recepción de mensajes y comentarios de la cuenta conectada.' };
   if (!servicesReady()) return { message: unavailableQueue };
   try {
@@ -80,7 +81,7 @@ export async function connectInstagramAutomation(_state: FormState, form: FormDa
       if (!readyToSubscribe(connection)) throw Error(unavailable);
       return connection;
     });
-    if (!connection.webhookSubscribed) {
+    if (!connection.webhookSubscribed || refreshLive) {
       const token = openToken(connection.encryptedToken, session.memberId);
       const profile = await instagramProfile(token);
       if (profile.user_id !== connection.instagramId || instagramSubjectHash(profile.id) !== connection.metaSubjectIdHash) throw Error(unavailable);
@@ -93,7 +94,7 @@ export async function connectInstagramAutomation(_state: FormState, form: FormDa
       });
     }
     refreshPortal();
-    return { message: 'Recepción habilitada. Configurá tus reglas y activá las respuestas automáticas cuando estén listas.', success: true };
+    return { message: refreshLive ? 'Recepción actualizada para mensajes, comentarios y transmisiones en vivo.' : 'Recepción habilitada. Configurá tus reglas y activá las respuestas automáticas cuando estén listas.', success: true };
   } catch (error) {
     const message = knownError(error);
     return { message: message === 'No pudimos guardar el cambio. Intentá nuevamente.' ? 'No se pudo confirmar la suscripción de Instagram. Revisá los permisos y volvé a intentarlo.' : message };

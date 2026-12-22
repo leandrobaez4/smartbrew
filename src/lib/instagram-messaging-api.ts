@@ -67,7 +67,7 @@ async function post(token: string, url: string, body: URLSearchParams | Record<s
 }
 
 export async function subscribeInstagramAutomation(token: string, accountId: string) {
-  const response = await post(token, metaUrl(`${accountNode(accountId)}/subscribed_apps`), new URLSearchParams({ subscribed_fields: 'messages,comments' }));
+  const response = await post(token, metaUrl(`${accountNode(accountId)}/subscribed_apps`), new URLSearchParams({ subscribed_fields: 'messages,comments,live_comments' }));
   if (response.success !== true) throw new InstagramMessagingError('subscription_not_confirmed', true);
 }
 

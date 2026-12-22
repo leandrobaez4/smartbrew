@@ -26,3 +26,18 @@ it('supports story lead capture, follow-up and linked buttons; rejects unsupport
   expect(buildQuickCampaign({ ...base, opening: { text: 'Ok', code: 'info' } }).error).toBeTruthy();
   expect(buildQuickCampaign({ ...base, template: 'story-links', followUp: { minutes: 721, text: 'Hola' } }).error).toBeTruthy();
 });
+
+it('builds a single live private reply and disallows unsupported actions', () => {
+  const config = { ...base, template: 'live-reply' as const };
+  const live = buildQuickCampaign(config).drafts;
+  expect(live).toHaveLength(1);
+  expect(live?.[0].graph.trigger).toMatchObject({ kind: 'LIVE_COMMENT', mode: 'smart', mediaId: null, publicReply: null });
+  expect(live?.[0].graph.nodes).toEqual([{ id: 'response', type: 'message', text: 'Mirá la oferta.\nVer oferta: https://example.test', next: null }]);
+  expect(buildQuickCampaign({ ...config, matching: 'any', links: [] }).drafts?.[0].graph.trigger).toMatchObject({ kind: 'LIVE_COMMENT', mode: 'any', keyword: '' });
+  for (const change of [
+    { mediaId: '123' }, { publicReply: 'Te escribí' }, { nextPost: true },
+    { opening: { text: 'Seguimos', code: 'QUIERO-1234ABCD' } },
+    { capture: { prompt: 'Email' } }, { followUp: { minutes: 10, text: 'Hola' } },
+    { matching: 'emoji' }, { links: [{ ...base.links[0], trackClicks: true }] },
+  ]) expect(buildQuickCampaign({ ...config, ...change }).error).toBeTruthy();
+});
