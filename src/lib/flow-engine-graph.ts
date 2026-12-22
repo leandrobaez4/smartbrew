@@ -12,6 +12,7 @@ const nodeSchema = z.discriminatedUnion('type', [
   base.extend({ type: z.literal('message'), text, next, quickReplies: z.array(z.string().trim().min(1).max(20)).max(4).optional(), urlButtons: z.array(urlButton).max(3).optional() }),
   base.extend({ type: z.literal('wait'), field: field.optional(), next }),
   base.extend({ type: z.literal('condition'), value: text.max(80), source: z.enum(['message', 'tag', 'field']).optional(), field: field.optional(), yes: next, no: next }),
+  base.extend({ type: z.literal('randomizer'), paths: z.array(z.object({ weight: z.number().int().min(1).max(100), next })).min(2).max(5), sticky: z.boolean().optional() }),
   base.extend({ type: z.literal('delay'), minutes: z.number().int().min(1).max(720), next }),
   base.extend({ type: z.literal('tag'), tag: text.max(40), operation: z.enum(['add', 'remove']).optional(), next }),
   base.extend({ type: z.literal('handoff') }),
@@ -21,9 +22,10 @@ const nodeSchema = z.discriminatedUnion('type', [
 ]);
 
 const graphSchema = z.object({
-  trigger: z.object({ kind: z.enum(['DM', 'COMMENT']), mode: z.enum(['exact', 'smart', 'contains', 'word', 'starts', 'intent', 'any', 'emoji']), keyword: z.string().trim().max(80), mediaId: z.string().regex(/^\d{1,32}$/).nullable(), storyReply: z.boolean().optional(), publicReply: z.string().trim().max(900).nullable() }),
+  trigger: z.object({ kind: z.enum(['DM', 'COMMENT']), mode: z.enum(['exact', 'smart', 'contains', 'word', 'starts', 'intent', 'any', 'emoji']), keyword: z.string().trim().max(80), mediaId: z.string().regex(/^\d{1,32}$/).nullable(), storyReply: z.boolean().optional(), nextPost: z.boolean().optional(), publicReply: z.string().trim().max(900).nullable() }),
   start: ref,
   nodes: z.array(nodeSchema).min(1).max(20),
+  layout: z.record(ref, z.object({ x: z.number().int().min(12).max(6000), y: z.number().int().min(12).max(6000) })).optional(),
 });
 
 export type FlowGraph = z.infer<typeof graphSchema>;
@@ -31,6 +33,7 @@ export type FlowNode = FlowGraph['nodes'][number];
 
 export function flowNodeTargets(node: FlowNode): Array<string | null> {
   if (node.type === 'condition') return [node.yes, node.no];
+  if (node.type === 'randomizer') return node.paths.map(path => path.next);
   if (node.type === 'ai') return [node.next, ...(node.fallback ? [node.fallback] : [])];
   if (node.type === 'handoff' || node.type === 'close') return [];
   return [node.next];
@@ -46,10 +49,12 @@ export function validateFlowGraph(data: unknown): { graph: FlowGraph; error?: ne
   if (trigger.kind === 'DM' && (trigger.publicReply || (trigger.mediaId && !trigger.storyReply))) return { error: 'Una respuesta pública requiere comentario. El ID de historia requiere activar el disparador de historias.' };
   if (trigger.mode === 'emoji' && !trigger.storyReply) return { error: 'Las reacciones con emoji requieren un disparador de historias.' };
   if (trigger.kind === 'COMMENT' && trigger.storyReply) return { error: 'La respuesta a historias requiere mensajes directos.' };
+  if (trigger.nextPost && (trigger.kind !== 'COMMENT' || trigger.mediaId)) return { error: 'Próxima publicación requiere un disparador de comentario sin publicación específica.' };
   if (trigger.kind === 'COMMENT' && trigger.mode === 'intent') return { error: 'La intención con IA está disponible para mensajes directos.' };
   if (trigger.publicReply && new TextEncoder().encode(trigger.publicReply).length > 1000) return { error: 'Respuesta pública demasiado larga.' };
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   if (nodes.size !== graph.nodes.length || !nodes.has(graph.start)) return { error: 'El flujo necesita pasos únicos y un inicio válido.' };
+  if (graph.layout && Object.keys(graph.layout).some(id => !nodes.has(id))) return { error: 'El diseño contiene un paso que ya no existe.' };
   if (!['message', 'ai', 'product'].includes(nodes.get(graph.start)!.type)) return { error: 'El primer paso debe enviar una respuesta.' };
   // A private reply to a comment does not establish the sender's DM identity or
   // open the messaging window. A separate DM automation can receive the reply.
@@ -66,6 +71,7 @@ export function validateFlowGraph(data: unknown): { graph: FlowGraph; error?: ne
     if (node.type === 'message' && new TextEncoder().encode(`Respuesta automática: ${node.text}`).length > 1000) invalid = true;
     if ((node.type === 'wait' || node.type === 'delay') && !node.next) invalid = true;
     if (node.type === 'condition' && ((node.source === 'field' && !node.field) || (node.source === 'tag' && node.value.length > 40))) invalid = true;
+    if (node.type === 'randomizer' && (node.paths.reduce((sum, path) => sum + path.weight, 0) !== 100 || new Set(node.paths.map(path => path.next)).size !== node.paths.length)) invalid = true;
     if (node.type === 'product' && trigger.kind !== 'COMMENT') invalid = true;
     if (node.type === 'message' && node.urlButtons?.length && (trigger.kind !== 'DM' || node.quickReplies?.length || !validInstagramButtonMessage(`Respuesta automática: ${node.text}`, node.urlButtons))) invalid = true;
     if (node.type === 'message' && node.quickReplies?.length && (trigger.kind !== 'DM' || !node.next || nodes.get(node.next)?.type !== 'wait' || new Set(node.quickReplies.map(value => value.toLocaleLowerCase())).size !== node.quickReplies.length)) invalid = true;
@@ -76,6 +82,16 @@ export function validateFlowGraph(data: unknown): { graph: FlowGraph; error?: ne
   visit(graph.start);
   if (invalid || visited.size !== nodes.size) return { error: 'Revisá que todos los pasos estén conectados, sin ciclos y con mensajes válidos.' };
   return { graph };
+}
+
+/** A sample in [0,1) selects the configured cumulative percentage. */
+export function pickFlowPath(node: Extract<FlowNode, { type: 'randomizer' }>, sample: number) {
+  let remaining = Math.max(0, Math.min(0.999999999, sample)) * 100;
+  for (const [index, path] of node.paths.entries()) {
+    remaining -= path.weight;
+    if (remaining < 0) return { index, next: path.next };
+  }
+  return { index: node.paths.length - 1, next: node.paths.at(-1)?.next ?? null };
 }
 
 export function matchesContactCondition(node: Extract<FlowNode, { type: 'condition' }>, contact: { tags: readonly string[]; fields: unknown } | null) {

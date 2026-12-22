@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flowTemplates, newFlowGraph, validateFlowGraph } from './flow-engine-graph';
+import { flowTemplates, newFlowGraph, pickFlowPath, validateFlowGraph } from './flow-engine-graph';
 
 describe('published flow graphs', () => {
   it.each(flowTemplates.map(template => [template.title, template.graph] as const))('accepts the %s template', (_title, graph) => {
@@ -65,4 +65,15 @@ it('accepts an explicit AI fallback edge and rejects missing fallback destinatio
   const nodes = [{ id: 'welcome', type: 'ai', next: null, fallback: 'human' }, { id: 'human', type: 'handoff' }];
   expect(validateFlowGraph({ ...graph, nodes }).graph).toBeTruthy();
   expect(validateFlowGraph({ ...graph, nodes: nodes.slice(0, 1) }).error).toBeTruthy();
+});
+
+it('splits traffic by percentage with distinct connected variation destinations', () => {
+  const randomizer = { id: 'split', type: 'randomizer' as const, sticky: true, paths: [{ weight: 25, next: 'a' }, { weight: 75, next: 'b' }] };
+  const graph = { ...newFlowGraph(), nodes: [{ id: 'welcome', type: 'message', text: 'Hola', next: 'split' }, randomizer, { id: 'a', type: 'message', text: 'A', next: null }, { id: 'b', type: 'message', text: 'B', next: null }] };
+  expect(validateFlowGraph(graph).graph).toBeTruthy();
+  expect(pickFlowPath(randomizer, 0).next).toBe('a');
+  expect(pickFlowPath(randomizer, 0.24999).next).toBe('a');
+  expect(pickFlowPath(randomizer, 0.25).next).toBe('b');
+  expect(pickFlowPath(randomizer, 0.99).next).toBe('b');
+  expect(validateFlowGraph({ ...graph, nodes: graph.nodes.map(node => node === randomizer ? { ...randomizer, paths: [{ weight: 30, next: 'a' }, { weight: 75, next: 'b' }] } : node) }).error).toBeTruthy();
 });

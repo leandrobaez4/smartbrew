@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const m = vi.hoisted(() => ({ auth: vi.fn(), authorize: vi.fn(), ensure: vi.fn(), transaction: vi.fn(), member: vi.fn(), membership: vi.fn(), previous: vi.fn(), upsert: vi.fn(), mail: vi.fn() }));
+const m = vi.hoisted(() => ({ auth: vi.fn(), authorize: vi.fn(), ensure: vi.fn(), transaction: vi.fn(), member: vi.fn(), membership: vi.fn(), previous: vi.fn(), upsert: vi.fn(), mail: vi.fn(), updateMembership: vi.fn(), revokeKeys: vi.fn() }));
 vi.mock('@/lib/flow-workspace', () => ({ authorizeFlowWorkspace: m.authorize, requireFlowWorkspace: m.auth, ensureFlowWorkspace: m.ensure }));
 vi.mock('@/lib/portal', () => ({ portalDb: { $transaction: m.transaction } }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/portal-email', () => ({ portalEmailConfig: m.mail }));
 vi.mock('@/lib/portal-crypto', async () => await import('../../../lib/portal-crypto'));
-import { inviteWorkspaceMember } from './workspace-actions';
+import { changeWorkspaceMember, inviteWorkspaceMember } from './workspace-actions';
 import { hashSecret } from '@/lib/portal-crypto';
 const mail = vi.fn();
 const context = { workspaceId: 'owner', ownerId: 'owner', actorId: 'owner', role: 'OWNER', review: false };
@@ -54,4 +54,11 @@ it('does not permit an administrator to replace an owner-created ADMIN invitatio
   await inviteWorkspaceMember({ message: '' }, form());
   expect(m.upsert).not.toHaveBeenCalled();
   expect(mail).not.toHaveBeenCalled();
+});
+it('permanently revokes API credentials on collaborator demotion', async () => {
+  m.updateMembership.mockResolvedValue({ count: 1 });
+  m.transaction.mockImplementation(async work => work({ flowWorkspaceMembership: { updateMany: m.updateMembership }, flowApiKey: { updateMany: m.revokeKeys } }));
+  const f = new FormData(); f.set('operation', 'role'); f.set('memberId', 'former-admin'); f.set('role', 'AGENT'); f.set('workspaceId', 'owner');
+  expect((await changeWorkspaceMember({ message: '' }, f)).success).toBe(true);
+  expect(m.revokeKeys).toHaveBeenCalledWith({ where: { createdById: 'former-admin', connection: { memberId: 'owner' }, revokedAt: null }, data: { revokedAt: expect.any(Date) } });
 });

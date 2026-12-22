@@ -46,6 +46,7 @@ export async function revokeMember(form: FormData) {
     const member = await tx.portalMember.update({ where: { id }, data: { disabled: true, inviteHash: null, reviewTokenHash: null }, select: { email: true } });
     await tx.portalSession.deleteMany({ where: { memberId: id } });
     await tx.instagramConnection.deleteMany({ where: { memberId: id } });
+    await tx.flowApiKey.updateMany({ where: { createdById: id, revokedAt: null }, data: { revokedAt: new Date() } });
     await tx.flowContact.updateMany({ where: { assignedMemberId: id }, data: { assignedMemberId: null } });
     await tx.flowWorkspaceMembership.deleteMany({ where: { OR: [{ workspaceId: id }, { memberId: id }] } });
     await tx.flowWorkspaceInvitation.deleteMany({ where: { OR: [{ workspaceId: id }, { email: member.email }] } });

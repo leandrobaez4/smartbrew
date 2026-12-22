@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
 const testUrl = process.env.INSTAGRAM_MVP_TEST_DATABASE_URL;
-const mock = vi.hoisted(() => ({ enqueue: vi.fn(), queueRun: vi.fn(), send: vi.fn(), publicReply: vi.fn() }));
+const mock = vi.hoisted(() => ({ enqueue: vi.fn(), queueRun: vi.fn(), send: vi.fn(), publicReply: vi.fn(), nextPost: vi.fn(), validateComment: vi.fn() }));
 vi.mock('./portal', async () => {
   const { PrismaClient } = await import('@prisma/client');
   return { portalDb: new PrismaClient({ datasourceUrl: process.env.INSTAGRAM_MVP_TEST_DATABASE_URL || 'postgresql://unused@127.0.0.1:1/unused_test' }) };
@@ -11,11 +11,14 @@ vi.mock('./queue/instagram-automation', async importOriginal => ({ ...await impo
 vi.mock('./flow-engine-queue', () => ({ queueFlowRun: mock.queueRun }));
 vi.mock('./instagram-messaging-api', async importOriginal => ({ ...await importOriginal<typeof import('./instagram-messaging-api')>(), sendInstagramMessage: mock.send, sendInstagramCommentReply: mock.publicReply }));
 vi.mock('./flow-ai', () => ({ resolveFlowIntent: vi.fn(async () => null), resolveFlowAnswer: vi.fn(async () => null), resolveFlowProduct: vi.fn(async () => null) }));
+vi.mock('./flow-next-post', () => ({ findNextFlowPost: mock.nextPost }));
+vi.mock('./instagram-comment-validation', () => ({ validateInstagramComment: mock.validateComment }));
 
 import { portalDb } from './portal';
 import { sealToken } from './portal-crypto';
 import { flowTemplates, newFlowGraph } from './flow-engine-graph';
 import { executeFlowRun } from './flow-engine';
+import { hasPendingNextPost, setAutomationArchived } from './flow-organization';
 import { ingestInstagramAutomationEvent, processInstagramAutomationEvent } from './instagram-automation';
 import { INSTAGRAM_AUTOMATION_SCOPES } from './instagram-login';
 
@@ -94,6 +97,54 @@ describe.skipIf(!testUrl)('Flow graph execution on disposable PostgreSQL', () =>
     expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { id: '9877' }, 'Respuesta automática: Gracias por responder!', undefined, links);
     const ordinaryEmoji = await send('normal-emoji-mid', '🔥', '9878');
     expect(ordinaryEmoji.status).toBe('RECEIVED');
+
+    const beforeArchive = await send('archive-test-mid', 'demora', '9842');
+    await processInstagramAutomationEvent(beforeArchive.id);
+    const archiveRun = await portalDb.flowRun.findUniqueOrThrow({ where: { sourceEventId: beforeArchive.id } });
+    await executeFlowRun(archiveRun.id, archiveRun.sequence);
+    const pending = await portalDb.flowRun.findUniqueOrThrow({ where: { id: archiveRun.id } });
+    expect(pending.status).toBe('DELAYED');
+    const currentFlow = await portalDb.flowAutomation.findUniqueOrThrow({ where: { id: scheduled.id } });
+    await portalDb.$transaction(tx => setAutomationArchived(tx, connection.id, scheduled.id, true, currentFlow.updatedAt.toISOString()));
+    const archived = await portalDb.flowAutomation.findUniqueOrThrow({ where: { id: scheduled.id } });
+    expect(archived.archivedAt).toBeInstanceOf(Date);
+    expect(archived.enabled).toBe(false);
+    expect((await portalDb.flowRun.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe('CANCELLED');
+    expect(await executeFlowRun(pending.id, pending.sequence)).toBe('UNAVAILABLE');
+    const whileArchived = await send('archived-mid', 'demora', '9843');
+    expect(whileArchived.status).toBe('RECEIVED');
+    await portalDb.$transaction(tx => setAutomationArchived(tx, connection.id, scheduled.id, false, archived.updatedAt.toISOString()));
+    const restored = await portalDb.flowAutomation.findUniqueOrThrow({ where: { id: scheduled.id } });
+    expect(restored.archivedAt).toBeNull();
+    expect(restored.enabled).toBe(false);
+    expect(restored.publishedVersionId).toBe(version.id);
+    expect(await portalDb.flowRun.count({ where: { automationId: scheduled.id } })).toBe(2);
+    expect(mock.send).toHaveBeenCalledTimes(5);
+
+    const nextGraph = { ...newFlowGraph('COMMENT'), trigger: { ...newFlowGraph('COMMENT').trigger, nextPost: true, mode: 'any' as const } };
+    const nextFlow = await portalDb.flowAutomation.create({ data: { connectionId: connection.id, title: 'Próxima publicación', draft: nextGraph as Prisma.InputJsonValue } });
+    const nextVersion = await portalDb.flowVersion.create({ data: { automationId: nextFlow.id, number: 1, graph: nextGraph as Prisma.InputJsonValue, createdAt: new Date(Date.now() - 45_000) } });
+    await portalDb.flowAutomation.update({ where: { id: nextFlow.id }, data: { enabled: true, publishedVersionId: nextVersion.id } });
+    expect(await hasPendingNextPost(portalDb, connection.id)).toBe(true);
+    mock.nextPost.mockResolvedValue('4001');
+    mock.validateComment.mockResolvedValue(new Date(Date.now() - 5_000));
+    async function comment(id: string, mediaId: string) {
+      await ingestInstagramAutomationEvent({ accountId, kind: 'COMMENT', externalId: id, senderId: '9251', mediaId, text: 'Hola', occurredAt: new Date(Date.now() - 5_000), deleted: false });
+      return portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { connectionId_kind_externalId: { connectionId: connection.id, kind: 'COMMENT', externalId: id } } });
+    }
+    const unrelated = await comment('5001', '4002');
+    expect(unrelated.status).toBe('QUEUED');
+    await processInstagramAutomationEvent(unrelated.id);
+    expect(mock.send).toHaveBeenCalledTimes(5);
+    expect((await portalDb.flowAutomation.findUniqueOrThrow({ where: { id: nextFlow.id } })).nextMediaId).toBe('4001');
+    expect(await hasPendingNextPost(portalDb, connection.id)).toBe(false);
+    const matching = await comment('5002', '4001');
+    expect(matching.status).toBe('QUEUED');
+    await processInstagramAutomationEvent(matching.id);
+    expect(mock.send).toHaveBeenCalledTimes(6);
+    expect(mock.nextPost).toHaveBeenCalledTimes(1);
+    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { comment_id: '5002' }, expect.any(String));
+    expect((await comment('5003', '4003')).status).toBe('SKIPPED');
 
   });
 });

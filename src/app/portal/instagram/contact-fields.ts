@@ -1,12 +1,7 @@
 import type { Prisma } from '@prisma/client';
 
 import { validContactFieldKey } from '../../../lib/flow-contact-fields';
-export { validContactFieldKey } from '../../../lib/flow-contact-fields';
-
-export function visibleContactFields(value: unknown): Record<string, string> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter(([key, item]) => validContactFieldKey(key) && typeof item === 'string'));
-}
+export { validContactFieldKey, visibleContactFields } from '../../../lib/flow-contact-fields';
 
 export function contactSegment(query: string): Prisma.FlowContactWhereInput | null {
   if (query.startsWith('tag:')) {

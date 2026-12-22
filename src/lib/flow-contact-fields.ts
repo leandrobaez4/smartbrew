@@ -6,6 +6,11 @@ export function validContactFieldKey(key: string) {
   return !restricted.test(normalized) && !['prototype', 'proto', 'constructor', 'pin', 'pass'].includes(normalized);
 }
 
+export function visibleContactFields(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([key, item]) => validContactFieldKey(key) && typeof item === 'string'));
+}
+
 /** Normalize the two built-in contact fields and validate their captured values. */
 export function captureContactField(field: string, text: string) {
   if (!validContactFieldKey(field)) return null;

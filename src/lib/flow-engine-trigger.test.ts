@@ -26,3 +26,11 @@ it('matches emoji-only story replies and a list of configured terms without matc
   expect(matchesFlowTrigger(words.graph.trigger, event)).toBe(true);
   expect(matchesFlowTrigger(words.graph.trigger, { ...event, text: null })).toBe(false);
 });
+
+it('does not match an unbound next-post trigger or an unrelated specific publication', () => {
+  const next = flow('next', { kind: 'COMMENT', nextPost: true, mode: 'any' });
+  const comment = { kind: 'COMMENT' as const, text: 'info', mediaId: '1234' };
+  expect(matchesFlowTrigger(next.graph.trigger, comment)).toBe(false);
+  expect(matchesFlowTrigger({ ...next.graph.trigger, nextPost: false, mediaId: '5678' }, comment)).toBe(false);
+  expect(matchesFlowTrigger({ ...next.graph.trigger, nextPost: false, mediaId: '1234' }, comment)).toBe(true);
+});

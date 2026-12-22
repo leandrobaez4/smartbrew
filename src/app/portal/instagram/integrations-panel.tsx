@@ -1,7 +1,35 @@
-import { Download, Package, ShieldCheck, ExternalLink } from 'lucide-react';
+import { Download, ExternalLink, Package, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { card, secondaryButton } from './automation-panel';
+import { FlowApiKeysPanel } from './api-key-panel';
+
+const exportResources = [
+  ['contacts', 'Contactos'],
+  ['catalog', 'Catálogo'],
+  ['analytics', 'Actividad'],
+];
 
 export function IntegrationsPanel({ canExport, connected }: { canExport: boolean; connected: boolean }) {
-  return <div className="grid gap-5 lg:grid-cols-2"><section className={card}><div className="flex items-center gap-3"><span className="rounded-xl bg-indigo-500/15 p-3 text-indigo-300"><Package size={24}/></span><h2 className="text-lg font-semibold">Catálogo de tu tienda</h2></div><p className="text-sm text-slate-400">Cargá nombres, precios, disponibilidad y enlaces de productos. Los clientes pueden asociar una publicación de Instagram a un producto.</p><Link href="/portal/instagram?view=catalog" className={secondaryButton}>Abrir catálogo <ExternalLink size={16}/></Link></section><section className={card}><div className="flex items-center gap-3"><span className="rounded-xl bg-emerald-500/15 p-3 text-emerald-300"><Download size={24}/></span><h2 className="text-lg font-semibold">Exportación de datos</h2></div><p className="text-sm text-slate-400">Descargá archivos CSV compatibles con Google Sheets y herramientas de CRM. Los datos corresponden al espacio activo.</p>{canExport && connected ? <div className="flex flex-wrap gap-2">{[['contacts','Contactos'],['catalog','Catálogo'],['analytics','Actividad']].map(([type,label]) => <a key={type} className={secondaryButton} href={`/api/flow/export?type=${type}`}><Download size={15}/>{label}</a>)}</div> : <p className="text-sm text-slate-500">Se requiere una cuenta conectada y acceso de administración.</p>}</section><section className={`${card} lg:col-span-2`}><div className="flex items-center gap-3"><ShieldCheck size={22} className="text-indigo-300"/><h2 className="text-lg font-semibold">Canal conectado</h2></div><p className="text-sm text-slate-400">Instagram · conexión oficial por negocio, credenciales cifradas y renovación de tokens.</p><div className="flex items-center gap-2 text-sm"><span className={`size-2 rounded-full ${connected?'bg-emerald-400':'bg-amber-400'}`}/>{connected ? 'Cuenta configurada' : 'Conexión pendiente'}</div></section></div>;
+  return <div className="grid gap-5 lg:grid-cols-2">
+    <section className={`${card} lg:col-span-2`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="rounded-xl bg-indigo-500/15 p-3 text-indigo-300"><ShieldCheck size={24}/></span>
+          <div><h2 className="text-lg font-semibold">Instagram</h2><p className="text-sm text-slate-400">Tu canal de mensajes y comentarios</p></div>
+        </div>
+        <span className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-sm"><span className={`size-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`}/>{connected ? 'Conectado' : 'Conexión pendiente'}</span>
+      </div>
+    </section>
+    <section className={card}>
+      <div className="flex items-center gap-3"><span className="rounded-xl bg-indigo-500/15 p-3 text-indigo-300"><Package size={24}/></span><h2 className="text-lg font-semibold">Catálogo de tu tienda</h2></div>
+      <p className="text-sm text-slate-400">Administrá los productos que querés compartir por Instagram.</p>
+      <Link href="/portal/instagram?view=catalog" className={secondaryButton}>Abrir catálogo <ExternalLink size={16}/></Link>
+    </section>
+    <section className={card}>
+      <div className="flex items-center gap-3"><span className="rounded-xl bg-emerald-500/15 p-3 text-emerald-300"><Download size={24}/></span><h2 className="text-lg font-semibold">Exportar datos</h2></div>
+      <p className="text-sm text-slate-400">Descargá datos del espacio para trabajar en Google Sheets o en tu CRM.</p>
+      {canExport && connected ? <div className="flex flex-wrap gap-2">{exportResources.map(([type, label]) => <a key={type} className={secondaryButton} href={`/api/flow/export?type=${type}`}><Download size={15}/>{label}</a>)}</div> : <p className="text-sm text-slate-500">Disponible con una cuenta conectada y acceso de administración.</p>}
+    </section>
+    {canExport && <FlowApiKeysPanel/>}
+  </div>;
 }

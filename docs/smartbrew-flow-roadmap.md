@@ -4,7 +4,7 @@
 
 Construir una plataforma propia de automatización de conversaciones para negocios y creadores, empezando por Instagram. El producto tendrá un sitio institucional en [flow.smartbrew.tech](https://flow.smartbrew.tech), un dashboard de clientes y un motor de flujos con CRM, atención humana e inteligencia artificial. La experiencia funcional de Manychat sirve como referencia para priorizar capacidades.
 
-El desarrollo se organiza por etapas. El sitio institucional está publicado. La segunda entrega incorpora espacios de trabajo, contactos, Inbox, flujos persistentes, IA, catálogo y analítica. La aprobación de Meta se realizará al final, una vez que el producto esté completo y probado. El modelo de negocio, los precios y las modalidades de contratación se definirán en una etapa posterior.
+El desarrollo se organiza por etapas. El sitio institucional está publicado. La segunda entrega incorpora espacios de trabajo, contactos, Inbox, flujos persistentes, IA, catálogo y analítica. La tercera entrega amplía el recorrido de automatización a partir del [relevamiento completo de Manychat](smartbrew-flow-manychat-audit.md). La aprobación de Meta se realizará al final, una vez que el producto esté completo y probado. El modelo de negocio, los precios y las modalidades de contratación se definirán en una etapa posterior.
 
 ## Cómo seguir el checklist
 
@@ -67,8 +67,11 @@ Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 - [x] Asignación a integrantes del equipo, pausa y reanudación de automatizaciones por contacto, y control humano.
 - [x] Exportación CSV (hasta 10.000 contactos), eliminación de contactos, limpieza de mensajes y eliminación de datos al revocar una conexión.
 - [x] Deduplicación y retención móvil de mensajes/eventos durante 30 días; los contactos permanecen hasta que se eliminen o se desvincule la cuenta.
+- [x] Comandos de baja/reactivación para DMs, preferencias por contacto y generación de autorización; cancelación de trabajos pendientes al darse de baja.
 - [ ] Relación verificada de identidades de comentarios y DMs cuando Meta lo permita; confirmación de entrega y lectura si la API provee esos eventos.
-- [ ] Actualización en tiempo real, segmentos guardados y operaciones masivas.
+- [x] Segmentos guardados con filtros AND, operaciones masivas sobre contactos seleccionados, respuestas guardadas y recordatorios.
+- [x] Actualización periódica opcional del Inbox y búsqueda por mensajes.
+- [ ] Actualización push, grupos de condiciones OR, asignación automática, alertas y operaciones sobre todos los resultados de segmentos.
 
 ## 4. Motor de flujos conversacionales · P0
 
@@ -84,7 +87,9 @@ Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 - [x] Historial reciente de ejecuciones, estados y errores por paso desde el editor.
 - [x] Pruebas de PostgreSQL sobre concurrencia, espera, reanudación con versión anterior y cancelación por intervención humana.
 - [ ] Asignación a agentes desde nodos, variables dinámicas y condiciones compuestas sobre múltiples atributos del contacto.
-- [ ] Migración opcional de reglas rápidas al editor y pruebas reales de secuencias comentario → respuesta del contacto → DM. El disparador de comentario admite una respuesta privada inicial; la interacción posterior inicia un flujo DM independiente.
+- [x] Asistente rápido con primera respuesta a comentario y frase de continuación explícita, captación voluntaria de correo, mensaje principal y seguimiento por demora. Los dos flujos se crean juntos en una carpeta y conservan la ventana elegible.
+- [x] Aleatorizador de rutas ponderado con agrupación estable por contacto opcional.
+- [ ] Migración opcional de reglas rápidas al editor, botón nativo de aceptación y pruebas reales de secuencias comentario → respuesta del contacto → DM.
 
 ## 5. Constructor y automatizaciones de Instagram · P0/P1
 
@@ -96,8 +101,14 @@ Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 - [x] Disparadores de DM, comentario de cualquier publicación propia o ID específico y respuesta a historias por texto, emoji o lista de palabras.
 - [x] Selector de publicaciones recientes/reels e historias activas mediante consulta autenticada al perfil profesional; alternativa por ID manual.
 - [x] Coincidencias exacta, inteligente, contiene, palabra completa, empieza con y cualquier consulta; intención mediante IA opcional para DM.
-- [ ] Editor de lienzo arrastrable, archivado y plantillas avanzadas de concursos, eventos, cupones y colaboración.
-- [ ] Disparador de próxima publicación, exclusiones y ajustes avanzados de prioridad.
+- [x] Lienzo arrastrable con conexiones reales, etiquetas de rama, zoom y organización automática.
+- [x] Carpetas, filtros por estado/disparador, archivado y restauración pausada.
+- [x] Deshacer/rehacer, historial de versiones publicadas y duplicación de una versión en un nuevo borrador.
+- [x] Vista del dispositivo persistente en el asistente y editor, con simulación de respuestas interactivas.
+- [x] Dashboard claro con navegación principal compacta, configuración agrupada y controles avanzados contextuales.
+- [ ] Plantillas avanzadas de concursos, eventos, cupones y colaboración.
+- [x] Disparador de próxima publicación o reel propio visible mediante consulta de Instagram posterior a la activación, con enlace persistente y una campaña pendiente por cuenta.
+- [ ] Exclusiones y ajustes avanzados de prioridad; verificación de la selección de próxima publicación con la API real.
 - [ ] Pruebas reales de cada disparador, menciones, enlaces de campaña, interacciones con anuncios y Live, menús y mensajes iniciales según capacidades de Instagram.
 - [ ] Evaluar Follow-to-DM y Share-to-DM según disponibilidad de Meta (P2).
 - [ ] Multimedia y tarjetas de producto con imágenes, subflujos, reglas globales y variaciones de mensajes.
@@ -113,7 +124,8 @@ Referencias funcionales: [Inicio de Manychat](https://app.manychat.com/fb6184599
 - [x] Catálogo por negocio con descripción, precio, disponibilidad, enlace y asociación de ID de publicación, con nodo que verifica la publicación de origen de un comentario.
 - [ ] Prueba de IA con proveedor real, configuración de confianza/tono, contexto conversacional, ajustes de confianza y evaluación de la derivación cuando no hay certeza.
 - [ ] Importación / actualización automática de fuentes de conocimiento, precios, stock y pedidos de tiendas.
-- [ ] Métricas de consumo, errores y latencia de IA, y creación asistida de flujos.
+- [x] Asistente de IA para proponer un borrador editable con objetivo, origen y textos sugeridos (enlaces, captación, calificación, FAQ y derivación).
+- [ ] Métricas de consumo, errores y latencia de IA, y creación iterativa de grafos personalizados.
 
 Referencia funcional: [Manychat AI](https://help.manychat.com/en/articles/17742091-power-up-your-chat-marketing-with-manychat-ai) y [reconocimiento de intenciones](https://help.manychat.com/en/articles/17742162-manychat-ai-intention-recognition).
 
@@ -123,7 +135,8 @@ Referencia funcional: [Manychat AI](https://help.manychat.com/en/articles/177420
 - [x] Métricas de eventos, mensajes aceptados por Meta, fallos, incertidumbre, contactos actuales, conversaciones abiertas y pausadas.
 - [x] Períodos de 7, 14 y 30 días, ejecuciones por flujo, actividad por publicación, contactos con email/teléfono válido y envíos manuales.
 - [x] Exportación CSV por período desde el dashboard, con permisos de administración.
-- [ ] Comparación entre períodos, atribución por rama y primer mensaje respondido, tiempos de atención/resolución y métricas por agente.
+- [x] Comparación con período anterior de 7 o 14 días si hay cobertura, mensajes de flujo aceptados, contactos nuevos, tiempo estimado de primera respuesta y ranking de actividad de publicaciones.
+- [ ] Atribución por rama, alcance de publicaciones, tiempos de resolución y métricas por agente.
 - [x] Medición opcional y agregada de solicitudes de apertura de botones URL en DM por enlace y flujo.
 - [ ] Enlaces de campaña adicionales, CTR con denominador de exposición, deduplicación/análisis de visitas y conversiones verificadas.
 
@@ -132,7 +145,8 @@ Referencia funcional: [Manychat AI](https://help.manychat.com/en/articles/177420
 - [x] Sección de integraciones y descarga CSV de contactos, catálogo y analítica, compatible con Google Sheets y CRM.
 - [x] Catálogo administrado por negocio y conexión oficial de Instagram con credenciales cifradas.
 - [ ] Credenciales y conectores nativos con Google Sheets, tiendas/pedidos, HubSpot, Zapier y Make.
-- [ ] API y webhooks de Flow, acción HTTP autenticada y trazable, límites y reintentos.
+- [x] API de Flow v1 de lectura (contactos, catálogo y métricas), claves hash con alcance, vigencia y revocación, límite y paginación ([documentación](smartbrew-flow-api.md)).
+- [ ] Webhooks salientes y acción HTTP autenticada con trazabilidad y reintentos.
 - [ ] Captura de conversiones y Meta Conversions API según disponibilidad.
 - [ ] WhatsApp y Messenger, con sus ventanas, plantillas, consentimiento, credenciales y permisos correspondientes.
 - [ ] Otros canales y broadcasts según la demanda y capacidades autorizadas.
@@ -166,11 +180,11 @@ Procedimiento de revisión existente: [instagram-messaging-review.md](instagram-
 
 ## Controles transversales
 
-- [x] Validar las cinco migraciones aditivas en PostgreSQL de prueba, con datos preexistentes y conservación del propietario de la conexión.
+- [x] Validar las migraciones aditivas en PostgreSQL de prueba, con datos preexistentes y conservación del propietario de la conexión.
 - [ ] Comprobar recuperación/backup de producción y aplicación de las migraciones en Vercel.
 - [ ] Mantener pruebas de integración de dos negocios independientes, aislamiento de permisos, revocación y eliminación de datos a medida que se incorporen nuevas entidades.
 - [ ] Controlar las ventanas de mensajería antes de cada envío, incluyendo la respuesta privada inicial a un comentario y la interacción necesaria para proseguir por DM. Verificar condiciones especiales de Meta para cada disparador.
 - [ ] Verificar estado del webhook, cola QStash, tareas programadas, tokens y alertas de reconexión en Vercel.
 - [ ] Ejecutar comprobaciones de tipos, pruebas unitarias e integración, build y pruebas del recorrido afectado en móvil y escritorio antes de cerrar cada entrega.
-- [x] Registrar la implementación de esta segunda entrega y las comprobaciones locales en este checklist.
+- [x] Registrar la implementación de las entregas de producto y las comprobaciones locales en este checklist.
 - [ ] Confirmar los recorridos de extremo a extremo de las nuevas funciones en producción, con Instagram y QStash reales.

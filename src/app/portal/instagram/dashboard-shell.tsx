@@ -1,17 +1,18 @@
 import Link from 'next/link';
-import { Activity, ChevronRight, CircleHelp, FlaskConical, Camera, LayoutDashboard, LogOut, Settings2, Workflow, Users, MessagesSquare, BrainCircuit, ChartNoAxesColumnIncreasing, Package, UsersRound, Cable } from 'lucide-react';
+import { Activity, ChevronRight, ChevronDown, CircleHelp, FlaskConical, Camera, LayoutDashboard, LogOut, Settings2, Workflow, Users, MessagesSquare, BrainCircuit, ChartNoAxesColumnIncreasing, Package, UsersRound, Cable } from 'lucide-react';
 import { logoutPortal } from './actions';
 import { FlowBrand } from '../flow-brand';
+import './dashboard-theme.css';
 
 export const viewLabels = {
-  overview: 'Resumen',
-  flows: 'Flujos y plantillas',
+  overview: 'Inicio',
+  flows: 'Automatizaciones',
   automations: 'Reglas rápidas',
-  inbox: 'Inbox',
+  inbox: 'Bandeja de entrada',
   contacts: 'Contactos',
-  knowledge: 'IA y conocimiento',
+  knowledge: 'Inteligencia artificial',
   catalog: 'Catálogo',
-  analytics: 'Analytics',
+  analytics: 'Estadísticas',
   integrations: 'Integraciones',
   team: 'Equipo',
   activity: 'Actividad',
@@ -21,69 +22,33 @@ export const viewLabels = {
 
 export type DashboardView = keyof typeof viewLabels;
 export const dashboardHref = (view: DashboardView) => view === 'overview' ? '/portal/instagram' : `/portal/instagram?view=${view}`;
-
-const views = [
-  { id: 'overview', icon: LayoutDashboard },
-  { id: 'flows', icon: Workflow },
-  { id: 'automations', icon: Activity },
-  { id: 'inbox', icon: MessagesSquare },
-  { id: 'contacts', icon: Users },
-  { id: 'knowledge', icon: BrainCircuit },
-  { id: 'catalog', icon: Package },
-  { id: 'analytics', icon: ChartNoAxesColumnIncreasing },
-  { id: 'integrations', icon: Cable },
-  { id: 'team', icon: UsersRound },
-  { id: 'activity', icon: Activity },
-  { id: 'settings', icon: Settings2 },
-  { id: 'review', icon: FlaskConical },
+const nav = [
+  { id: 'overview', icon: LayoutDashboard }, { id: 'flows', icon: Workflow }, { id: 'inbox', icon: MessagesSquare },
+  { id: 'contacts', icon: Users }, { id: 'knowledge', icon: BrainCircuit }, { id: 'analytics', icon: ChartNoAxesColumnIncreasing },
+] as const;
+const settings = [
+  { id: 'settings', icon: Camera, label: 'Mi Instagram' }, { id: 'automations', icon: Activity, label: 'Reglas rápidas' },
+  { id: 'catalog', icon: Package, label: 'Catálogo' }, { id: 'integrations', icon: Cable, label: 'Integraciones' },
+  { id: 'team', icon: UsersRound, label: 'Equipo' }, { id: 'activity', icon: Activity, label: 'Registro de actividad' },
+  { id: 'review', icon: FlaskConical, label: 'Revisión de Meta' },
 ] as const;
 
 export default function DashboardShell({ view, review, email, username, connected, reviewExpiresAt, subtitle, children, workspaceSwitcher, allowedViews }: {
-  view: DashboardView;
-  review: boolean;
-  email: string;
-  username?: string;
-  connected: boolean;
-  reviewExpiresAt?: string;
-  subtitle: string;
-  children: React.ReactNode;
-  workspaceSwitcher?: React.ReactNode;
-  allowedViews: DashboardView[];
+  view: DashboardView; review: boolean; email: string; username?: string; connected: boolean; reviewExpiresAt?: string; subtitle: string;
+  children: React.ReactNode; workspaceSwitcher?: React.ReactNode; allowedViews: DashboardView[];
 }) {
-  return <div className="min-h-screen bg-[#10111b] text-slate-100 antialiased lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-    <aside className="flex min-w-0 flex-col border-b border-white/8 bg-[#141521] lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
-      <div className="flex items-center justify-between gap-3 px-5 py-5 lg:px-6 lg:py-7">
-        <FlowBrand compact />
-        <form action={logoutPortal} className="lg:hidden"><button aria-label="Cerrar sesión" className="grid size-10 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white"><LogOut className="size-5" /></button></form>
-      </div>
+  const availableSettings = settings.filter(item => allowedViews.includes(item.id));
+  const inSettings = availableSettings.some(item => item.id === view);
+  return <div className="flow-dashboard min-h-screen antialiased lg:grid lg:grid-cols-[226px_minmax(0,1fr)]">
+    <aside className="flex min-w-0 flex-col border-b border-[#e0e5ef] bg-white lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+      <div className="flex items-center justify-between gap-3 px-5 py-5 lg:py-6"><FlowBrand compact /><form action={logoutPortal} className="lg:hidden"><button aria-label="Cerrar sesión" className="grid size-10 cursor-pointer place-items-center rounded-lg text-[#687289] hover:bg-[#f0f1f7]"><LogOut size={20}/></button></form></div>
       {workspaceSwitcher}
-      <div className="mx-4 mb-5 hidden items-center gap-3 rounded-xl border border-white/8 bg-[#1b1d2a] p-3 lg:flex">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fuchsia-500/10 text-pink-300"><Camera className="size-5" /></span>
-        <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{username ? `@${username}` : 'Conectar Instagram'}</p><p className="mt-1 flex items-center gap-1.5 text-xs text-slate-400"><span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`} />{connected ? 'Conectado' : 'Pendiente'}</p></div>
-        {allowedViews.includes('settings') && <Link href={dashboardHref('settings')} aria-label="Configurar Instagram" className="rounded-md p-1 text-slate-500 hover:text-white"><ChevronRight className="size-4" /></Link>}
-      </div>
-      <nav aria-label="Navegación de Flow" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-4">
-        {views.filter(item => allowedViews.includes(item.id)).map(({ id, icon: Icon }) => <Link key={id} href={dashboardHref(id)} aria-current={view === id ? 'page' : undefined} className={`flex min-h-9 shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-400 ${view === id ? 'bg-indigo-500/15 text-indigo-200' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><Icon className="size-[18px] shrink-0" />{viewLabels[id]}</Link>)}
+      <nav aria-label="Navegación de Flow" className="flex flex-wrap gap-1 px-3 pb-3 lg:flex-col lg:px-3">
+        {nav.filter(item => allowedViews.includes(item.id)).map(({ id, icon: Icon }) => <Link key={id} href={dashboardHref(id)} aria-current={view === id ? 'page' : undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${view === id ? 'bg-[#eeebff] text-[#5845cd]' : 'text-[#5f687b] hover:bg-[#f3f4f8] hover:text-[#252940]'}`}><Icon size={18} className="shrink-0"/>{viewLabels[id]}</Link>)}
+        {Boolean(availableSettings.length) && <details open={inSettings || undefined} className="group min-w-0 lg:mt-2"><summary className={`flex min-h-11 list-none cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium [&::-webkit-details-marker]:hidden ${inSettings ? 'bg-[#eeebff] text-[#5845cd]' : 'text-[#5f687b] hover:bg-[#f3f4f8]'}`}><Settings2 size={18}/><span className="grow">Configuración</span><ChevronDown size={15} className="group-open:rotate-180"/></summary><div className="mt-1 space-y-1 pl-3">{availableSettings.map(({ id, icon: Icon, label }) => <Link key={id} href={dashboardHref(id)} aria-current={view === id ? 'page' : undefined} className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium ${view === id ? 'bg-[#eeebff] text-[#5845cd]' : 'text-[#5f687b] hover:bg-[#f3f4f8]'}`}><Icon size={16}/>{label}</Link>)}</div></details>}
       </nav>
-      <div className="mt-auto hidden space-y-3 p-4 lg:block">
-        <a href="https://www.smartbrew.tech/politica-de-privacidad" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 hover:bg-white/5 hover:text-white"><CircleHelp className="size-[18px]" />Privacidad</a>
-        <div className="flex items-center gap-3 border-t border-white/8 pt-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-sm font-semibold text-indigo-300">{email.slice(0, 2).toLocaleUpperCase('es')}</span>
-          <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-slate-200" title={email}>{email}</p><p className="mt-0.5 text-xs text-slate-500">{review ? 'Acceso de Meta' : 'Mi espacio'}</p></div>
-          <form action={logoutPortal}><button aria-label="Cerrar sesión" title="Cerrar sesión" className="grid size-8 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white"><LogOut className="size-4" /></button></form>
-        </div>
-      </div>
+      <div className="mt-auto hidden space-y-3 p-4 lg:block"><div className="rounded-xl border border-[#e0e5ef] p-3"><div className="flex items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#fceaf1] text-[#bb5188]"><Camera size={16}/></span><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#252940]">{username ? `@${username}` : 'Instagram'}</p><p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#687289]"><span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`}/>{connected ? 'Conectado' : 'Pendiente'}</p></div>{allowedViews.includes('settings') && <Link href={dashboardHref('settings')} aria-label="Configurar Instagram"><ChevronRight size={16} className="text-[#687289]"/></Link>}</div></div><a href="https://www.smartbrew.tech/politica-de-privacidad" className="flex items-center gap-2 px-2 py-2 text-xs text-[#687289]"><CircleHelp size={17}/> Privacidad y ayuda</a><div className="flex items-center gap-2 border-t border-[#e0e5ef] pt-3"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#eeebff] text-xs font-semibold text-[#5845cd]">{email.slice(0, 2).toLocaleUpperCase('es')}</span><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-[#252940]" title={email}>{email}</p><p className="text-[11px] text-[#687289]">{review ? 'Acceso de Meta' : 'Mi perfil'}</p></div><form action={logoutPortal}><button aria-label="Cerrar sesión" title="Cerrar sesión" className="grid size-8 cursor-pointer place-items-center rounded-lg text-[#687289] hover:bg-[#f3f4f8]"><LogOut size={16}/></button></form></div></div>
     </aside>
-    <main className="min-w-0">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-[#141521]/70 px-5 py-4 text-sm sm:px-8 lg:px-10">
-        <div className="flex min-w-0 items-center gap-2 text-slate-400"><span>Instagram</span><ChevronRight className="size-3.5" /><span className="font-medium text-slate-200">{viewLabels[view]}</span></div>
-        <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${connected ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : 'border-amber-400/20 bg-amber-400/10 text-amber-200'}`}><span className="size-1.5 rounded-full bg-current" />{connected ? 'Instagram conectado' : 'Conexión pendiente'}</span>
-      </header>
-      <div className="mx-auto max-w-[1440px] space-y-7 px-5 py-7 sm:px-8 sm:py-9 lg:px-10">
-        <div className="space-y-2"><h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">{viewLabels[view]}</h1><p className="max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">{subtitle}</p>{reviewExpiresAt && <p className="text-xs font-medium text-indigo-300">Acceso de revisión de Meta · Vence {reviewExpiresAt}</p>}</div>
-        {children}
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 py-4 text-xs text-slate-500 lg:hidden"><span>{email}</span><a href="https://www.smartbrew.tech/politica-de-privacidad" className="hover:text-slate-300">Política de privacidad</a></footer>
-      </div>
-    </main>
+    <main className="min-w-0"><header className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-[#e0e5ef] bg-white px-5 py-3 sm:px-8"><div><h1 className="text-xl font-semibold tracking-tight text-[#252940]">{viewLabels[view]}</h1>{reviewExpiresAt && <p className="text-xs text-[#5845cd]">Acceso de revisión · Vence {reviewExpiresAt}</p>}</div><span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium ${connected ? 'bg-[#e8f6ef] text-[#16734f]' : 'bg-[#fff3dc] text-[#905913]'}`}><span className="size-1.5 rounded-full bg-current"/>{connected ? 'Instagram conectado' : 'Instagram pendiente'}</span></header><div className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-7 sm:py-7 lg:px-8">{view !== 'overview' && subtitle && <p className="max-w-2xl text-sm leading-relaxed text-[#637087]">{subtitle}</p>}{children}<footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e0e5ef] py-4 text-xs text-[#687289] lg:hidden"><span>{email}</span><a href="https://www.smartbrew.tech/politica-de-privacidad">Política de privacidad</a></footer></div></main>
   </div>;
 }

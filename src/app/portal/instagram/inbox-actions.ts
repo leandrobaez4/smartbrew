@@ -55,9 +55,15 @@ export async function updateInboxContact(_state: InboxActionState, form: FormDat
         }
         await tx.flowContact.update({ where: { id: contact.id }, data: { fields } });
       } else if (action === 'pause' || action === 'resume') {
+        if (action === 'resume' && contact.automationOptedOut) return false;
         if (action === 'resume' && await tx.flowInboxMessage.findFirst({ where: { contactId: contact.id, direction: 'OUT', status: 'PROCESSING' }, select: { id: true } })) return false;
         if (action === 'pause') await cancelPendingContactRuns(tx, contact);
         await tx.flowContact.update({ where: { id: contact.id }, data: { automationPaused: action === 'pause' } });
+      } else if (action === 'reminder') {
+        const duration = value(form, 'duration');
+        const minutes = Number(duration);
+        if (!['0','30','60','240','1440','2880','10080'].includes(duration)) return false;
+        await tx.flowContact.update({ where: { id: contact.id }, data: { reminderAt: minutes === 0 ? null : new Date(Date.now() + minutes * 60000) } });
       } else if (action === 'close' || action === 'open') {
         await tx.flowContact.update({ where: { id: contact.id }, data: { status: action === 'close' ? 'CLOSED' : 'OPEN', unread: false } });
       } else if (action === 'read' || action === 'unread') {

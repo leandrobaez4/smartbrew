@@ -105,6 +105,9 @@ export async function changeWorkspaceMember(_state: WorkspaceFormState, form: Fo
     if (result.count && (operation === 'remove' || (role.success && !['ADMIN', 'AGENT'].includes(role.data)))) {
       await tx.flowContact.updateMany({ where: { assignedMemberId: memberId, connection: { memberId: context.ownerId } }, data: { assignedMemberId: null } });
     }
+    if (result.count && (operation === 'remove' || (role.success && role.data !== 'ADMIN'))) {
+      await tx.flowApiKey.updateMany({ where: { createdById: memberId, connection: { memberId: context.ownerId }, revokedAt: null }, data: { revokedAt: new Date() } });
+    }
     return result.count;
   });
   if (!changed) return { message: 'No pudimos actualizar al colaborador.' };

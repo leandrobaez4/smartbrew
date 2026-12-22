@@ -5,7 +5,8 @@ export function contactKey(connectionId: string, instagramScopedId: string, auth
 }
 
 export async function contactAutomationPaused(tx: Prisma.TransactionClient, connectionId: string, senderId: string, authorizationAt: Date) {
-  return Boolean((await tx.flowContact.findUnique({ where: contactKey(connectionId, senderId, authorizationAt), select: { automationPaused: true } }))?.automationPaused);
+  const contact = await tx.flowContact.findUnique({ where: contactKey(connectionId, senderId, authorizationAt), select: { automationPaused: true, automationOptedOut: true } });
+  return Boolean(contact?.automationPaused || contact?.automationOptedOut);
 }
 
 /** Called under the same owner lock as ingestion. Duplicate events must not reopen read chats. */

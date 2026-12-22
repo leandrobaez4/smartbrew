@@ -6,6 +6,7 @@ import { instagramAutomatedReply, instagramMessagingWindowOpen, validInstagramAu
 import { instagramKeywordCandidates } from './instagram-keywords';
 import { validateInstagramComment } from './instagram-comment-validation';
 import { contactAutomationPaused, recordFlowInbound, recordFlowOutgoing, removeFlowEventMessages } from './flow-contacts';
+import { applyAutomationPreference, automationPreference } from './flow-message-preference';
 import { flowCandidate, processFlowEvent } from './flow-engine';
 import { enqueueInstagramAutomationEvent, validInstagramAutomationEventId } from './queue/instagram-automation';
 
@@ -81,9 +82,10 @@ export async function ingestInstagramAutomationEvent(event: InstagramInboundEven
 
     const now = new Date();
     if (!activeConnection(connection, event.kind, now) || connection.authorizedAt > event.occurredAt || !instagramMessagingWindowOpen(event.kind, event.occurredAt, now)) return null;
+    const preference = event.kind === 'DM' ? automationPreference(event.text) : null;
     const paused = event.kind === 'DM' && await contactAutomationPaused(tx, connection.id, event.senderId, connection.authorizedAt);
-    const rule = connection.automationEnabled && !paused ? await getRule(tx, connection.id, event.kind, event.text) : null;
-    const flow = connection.automationEnabled && !paused && await flowCandidate(tx, connection.id, event);
+    const rule = connection.automationEnabled && !paused && !preference ? await getRule(tx, connection.id, event.kind, event.text) : null;
+    const flow = connection.automationEnabled && !paused && !preference && await flowCandidate(tx, connection.id, event);
     const status = activeRule(rule) || flow ? 'QUEUED' : event.kind === 'DM' ? 'RECEIVED' : 'SKIPPED';
     const keepContent = status !== 'SKIPPED';
     const stored = await tx.instagramAutomationEvent.upsert({ where, update: {}, create: {
@@ -91,7 +93,13 @@ export async function ingestInstagramAutomationEvent(event: InstagramInboundEven
       mediaId: keepContent ? event.mediaId : null, text: keepContent ? event.text : null, occurredAt: event.occurredAt, status,
     } });
     if (stored.kind === 'DM' && stored.status !== 'DELETED' && stored.senderId && stored.authorizationAt.getTime() === connection.authorizedAt.getTime()) {
-      await recordFlowInbound(tx, { connectionId: connection.id, senderId: stored.senderId, authorizationAt: stored.authorizationAt, eventId: stored.id, externalId: stored.externalId, text: stored.text, occurredAt: stored.occurredAt });
+      const contact = await recordFlowInbound(tx, { connectionId: connection.id, senderId: stored.senderId, authorizationAt: stored.authorizationAt, eventId: stored.id, externalId: stored.externalId, text: stored.text, occurredAt: stored.occurredAt });
+      const accepted = automationPreference(stored.text);
+      if (accepted && contact) {
+        await applyAutomationPreference(tx, contact, accepted, stored.occurredAt);
+        if (stored.status === 'QUEUED') await tx.instagramAutomationEvent.updateMany({ where: { id: stored.id, status: 'QUEUED' }, data: { status: 'RECEIVED' } });
+        return null;
+      }
     }
     return stored.status === 'QUEUED' && stored.authorizationAt.getTime() === connection.authorizedAt.getTime() ? stored.id : null;
   });

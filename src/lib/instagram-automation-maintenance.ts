@@ -37,6 +37,8 @@ export async function maintainInstagramAutomations(now = new Date()) {
   await portalDb.flowInboxMessage.updateMany({ where: { status: 'PROCESSING', updatedAt: { lt: staleClaim } }, data: { status: 'UNCERTAIN' } });
   await portalDb.flowInboxMessage.deleteMany({ where: { createdAt: { lt: retentionCutoff } } });
   await portalDb.$executeRaw`DELETE FROM "FlowContact" c USING "InstagramConnection" i WHERE c."connectionId" = i."id" AND c."authorizationAt" <> i."authorizedAt" AND c."updatedAt" < ${retentionCutoff}`;
+  await portalDb.$executeRaw`DELETE FROM "FlowContactSegment" s USING "InstagramConnection" i WHERE s."connectionId" = i."id" AND s."authorizationAt" <> i."authorizedAt"`;
+  await portalDb.$executeRaw`DELETE FROM "FlowApiKey" k USING "InstagramConnection" i WHERE k."connectionId" = i."id" AND k."authorizationAt" <> i."authorizedAt"`;
   await maintainFlowRuns(now);
   await portalDb.flowLinkClickDay.deleteMany({ where: { day: { lt: retentionCutoff } } });
   await portalDb.$executeRaw`DELETE FROM "FlowTrackedLink" l USING "FlowAutomation" a, "InstagramConnection" i WHERE l."automationId" = a."id" AND a."connectionId" = i."id" AND l."authorizationAt" <> i."authorizedAt"`;

@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
 import { portalDb } from './portal';
 import { openToken } from './portal-crypto';
 import { instagramKeywordCandidates } from './instagram-keywords';
@@ -6,11 +7,12 @@ import { instagramAutomatedReply, instagramMessagingWindowOpen, normalizeInstagr
 import { InstagramMessagingError, sendInstagramMessage, sendInstagramCommentReply } from './instagram-messaging-api';
 import { validateInstagramComment } from './instagram-comment-validation';
 import { contactAutomationPaused, contactKey, recordFlowOutgoing } from './flow-contacts';
-import { applyFlowTag, matchesContactCondition, validateFlowGraph, type FlowGraph } from './flow-engine-graph';
+import { applyFlowTag, matchesContactCondition, pickFlowPath, validateFlowGraph, type FlowGraph } from './flow-engine-graph';
 import { captureContactField } from './flow-contact-fields';
 import { trackFlowButtons } from './flow-link-tracking';
 import { queueFlowRun } from './flow-engine-queue';
 import { resolveFlowAnswer, resolveFlowIntent, resolveFlowProduct } from './flow-ai';
+import { findNextFlowPost } from './flow-next-post';
 
 const ownerInclude = { member: { select: { disabled: true, reviewExpiresAt: true, reviewTokenHash: true } } } as const;
 const eventInclude = { connection: { include: ownerInclude } } as const;
@@ -23,7 +25,7 @@ type SendResult = 'SENT' | 'UNAVAILABLE' | 'FAILED' | 'UNCERTAIN';
 const activeRunStatuses = ['READY', 'WAITING', 'DELAYED', 'PROCESSING'];
 
 export function matchesFlowTrigger(trigger: FlowGraph['trigger'], event: Pick<Inbound, 'kind' | 'text' | 'mediaId'>): boolean {
-  if (trigger.kind !== event.kind || (trigger.storyReply && !event.mediaId) || (trigger.mediaId && trigger.mediaId !== event.mediaId)) return false;
+  if (trigger.nextPost || trigger.kind !== event.kind || (trigger.storyReply && !event.mediaId) || (trigger.mediaId && trigger.mediaId !== event.mediaId)) return false;
   if (!event.text?.trim()) return false;
   if (trigger.mode === 'any') return true;
   if (trigger.mode === 'intent') return false;
@@ -53,11 +55,13 @@ async function lockOwner(tx: Prisma.TransactionClient, memberId: string) {
 }
 
 async function publishedFlows(tx: Prisma.TransactionClient, connectionId: string) {
-  const automations = await tx.flowAutomation.findMany({ where: { connectionId, enabled: true, publishedVersionId: { not: null } }, include: { publishedVersion: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 50 });
+  const automations = await tx.flowAutomation.findMany({ where: { connectionId, enabled: true, archivedAt: null, publishedVersionId: { not: null } }, include: { publishedVersion: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 50 });
   return automations.flatMap(automation => {
     if (!automation.publishedVersion || automation.publishedVersion.automationId !== automation.id) return [];
     const { graph } = validateFlowGraph(automation.publishedVersion.graph);
-    return graph ? [{ automationId: automation.id, versionId: automation.publishedVersion.id, graph }] : [];
+    if (!graph) return [];
+    const resolvedGraph = graph.trigger.nextPost && automation.nextMediaId ? { ...graph, trigger: { ...graph.trigger, nextPost: false, mediaId: automation.nextMediaId } } : graph;
+    return [{ automationId: automation.id, versionId: automation.publishedVersion.id, activatedAt: automation.publishedVersion.createdAt, graph: resolvedGraph }];
   });
 }
 
@@ -85,7 +89,7 @@ export async function flowCandidate(tx: Prisma.TransactionClient, connectionId: 
   if (!event.text?.trim()) return false;
   if (event.kind === 'DM' && await ongoingRun(tx, connectionId, event.senderId)) return true;
   const flows = await publishedFlows(tx, connectionId);
-  return Boolean(chooseFlow(flows, event) || (event.kind === 'DM' && event.text && flows.some(flow => flow.graph.trigger.kind === 'DM' && flow.graph.trigger.mode === 'intent')));
+  return Boolean(chooseFlow(flows, event) || flows.some(flow => flow.graph.trigger.nextPost && event.kind === 'COMMENT' && event.mediaId && event.occurredAt >= flow.activatedAt && matchesFlowTrigger({ ...flow.graph.trigger, nextPost: false }, event)) || (event.kind === 'DM' && event.text && flows.some(flow => flow.graph.trigger.kind === 'DM' && flow.graph.trigger.mode === 'intent')));
 }
 
 async function legacyMatch(tx: Prisma.TransactionClient, event: Event) {
@@ -114,6 +118,11 @@ export async function processFlowEvent(eventId: string): Promise<SendResult | nu
   }
   if (!eventAllowed(initial, new Date()) || !initial.text?.trim()) return null;
   const flowSnapshot = await publishedFlows(portalDb, initial.connectionId);
+  const pendingNextPost = initial.kind === 'COMMENT' && initial.mediaId && !await legacyMatch(portalDb, initial) ? flowSnapshot.find(flow => flow.graph.trigger.nextPost && initial.occurredAt > flow.activatedAt && matchesFlowTrigger({ ...flow.graph.trigger, nextPost: false }, { kind: 'COMMENT', text: initial.text, mediaId: initial.mediaId })) : undefined;
+  let nextMediaId: string | null = null;
+  if (pendingNextPost) {
+    try { nextMediaId = await findNextFlowPost(openToken(initial.connection.encryptedToken, initial.connection.memberId), initial.connection.instagramId, pendingNextPost.activatedAt, initial.occurredAt); } catch { /* No verified match. */ }
+  }
   let intent: string | null = null;
   if (initial.kind === 'DM' && initial.text && initial.senderId && !await ongoingRun(portalDb, initial.connectionId, initial.senderId, initial.authorizationAt) && !flowSnapshot.some(flow => flow.graph.trigger.mode !== 'any' && matchesFlowTrigger(flow.graph.trigger, { kind: 'DM', text: initial.text, mediaId: initial.mediaId })) && !await legacyMatch(portalDb, initial)) {
     const candidates = [...new Set(flowSnapshot.filter(flow => flow.graph.trigger.kind === 'DM' && flow.graph.trigger.mode === 'intent').map(flow => flow.graph.trigger.keyword))];
@@ -143,7 +152,7 @@ export async function processFlowEvent(eventId: string): Promise<SendResult | nu
       const version = await tx.flowVersion.findUnique({ where: { id: current.versionId }, include: { automation: true } });
       const parsed = validateFlowGraph(version?.graph);
       const wait = parsed.graph?.nodes.find(node => node.id === current.currentNode);
-      if (!version?.automation.enabled || wait?.type !== 'wait' || !wait.next) {
+      if (!version?.automation.enabled || version.automation.archivedAt || wait?.type !== 'wait' || !wait.next) {
         await tx.flowRun.update({ where: { id: current.id }, data: { status: 'CANCELLED', currentNode: null, lastText: null } });
         return null;
       }
@@ -170,6 +179,9 @@ export async function processFlowEvent(eventId: string): Promise<SendResult | nu
       return { id: resumed.id, sequence: resumed.sequence };
     }
     if (await legacyMatch(tx, event)) return null;
+    if (pendingNextPost && nextMediaId && initial.authorizationAt.getTime() === event.authorizationAt.getTime() && initial.mediaId === event.mediaId) {
+      await tx.flowAutomation.updateMany({ where: { id: pendingNextPost.automationId, connectionId: event.connectionId, enabled: true, archivedAt: null, publishedVersionId: pendingNextPost.versionId, nextMediaId: null }, data: { nextMediaId } });
+    }
     const inbound = { kind: event.kind === 'COMMENT' ? 'COMMENT' : 'DM', text: event.text, mediaId: event.mediaId } as const;
     const selected = chooseFlow(await publishedFlows(tx, event.connectionId), inbound, intent);
     if (!selected) return null;
@@ -185,7 +197,7 @@ export async function processFlowEvent(eventId: string): Promise<SendResult | nu
 async function runEligible(tx: Prisma.TransactionClient, run: Run) {
   const now = new Date();
   const event = await tx.instagramAutomationEvent.findUnique({ where: { id: run.currentEventId }, include: eventInclude });
-  if (!event || event.status === 'DELETED' || event.connectionId !== run.connectionId || !run.automation.enabled || run.automation.connectionId !== run.connectionId || run.version.automationId !== run.automationId ||
+  if (!event || event.status === 'DELETED' || event.connectionId !== run.connectionId || !run.automation.enabled || run.automation.archivedAt || run.automation.connectionId !== run.connectionId || run.version.automationId !== run.automationId ||
     run.authorizationAt.getTime() !== run.connection.authorizedAt.getTime() || !activeConnection(run.connection, event.kind, now) || !instagramMessagingWindowOpen(event.kind === 'COMMENT' ? 'COMMENT' : 'DM', run.lastInteractionAt, now)) return null;
   if (run.participantId && (event.kind !== 'DM' || event.senderId !== run.participantId || await contactAutomationPaused(tx, run.connectionId, run.participantId, run.authorizationAt))) return null;
   return event;
@@ -240,6 +252,10 @@ async function completeStep(claim: StepClaim, result: { status: string; next: st
       await stopRun(tx, current, result.status, result.errorCode);
       return null;
     }
+    if (!current.automation.enabled || current.automation.archivedAt) {
+      await stopRun(tx, current, 'CANCELLED', 'automation_paused');
+      return null;
+    }
     if (!result.next && !result.wait) {
       await stopRun(tx, current, 'COMPLETED');
       return null;
@@ -267,6 +283,11 @@ async function performStep(claim: StepClaim): Promise<Parameters<typeof complete
   const { node, run, event, graph } = claim;
   if (node.type === 'wait') return { status: 'WAITING', next: null, wait: true };
   if (node.type === 'delay') return { status: 'SCHEDULED', next: node.next, dueAt: new Date(Date.now() + node.minutes * 60_000) };
+  if (node.type === 'randomizer') {
+    const identity = node.sticky && run.participantId ? `${run.authorizationAt.getTime()}:${run.participantId}` : run.id;
+    const hash = createHash('sha256').update(`${run.automationId}:${node.id}:${identity}`).digest();
+    return { status: 'COMPLETED', next: pickFlowPath(node, hash.readUInt32BE(0) / 0x100000000).next };
+  }
   if (node.type === 'condition') {
     const contact = node.source && node.source !== 'message' && run.participantId ? await portalDb.flowContact.findUnique({ where: contactKey(run.connectionId, run.participantId, run.authorizationAt), select: { tags: true, fields: true } }) : null;
     const matched = !node.source || node.source === 'message' ? Boolean(run.lastText && instagramKeywordCandidates(run.lastText).includes(normalizeInstagramKeyword(node.value))) : matchesContactCondition(node, contact);

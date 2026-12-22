@@ -1,65 +1,105 @@
 'use client';
 
-import { useState } from 'react';
-import { Play, RotateCcw } from 'lucide-react';
-import { applyFlowTag, matchesContactCondition, validateFlowGraph, type FlowGraph } from '@/lib/flow-engine-graph';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUp, ChevronLeft, ExternalLink, MessageCircle, Play, RotateCcw, Smartphone } from 'lucide-react';
+import { applyFlowTag, matchesContactCondition, pickFlowPath, validateFlowGraph, type FlowGraph, type FlowNode } from '@/lib/flow-engine-graph';
 import { captureContactField } from '@/lib/flow-contact-fields';
 
 function normalize(text: string) { return text.trim().normalize('NFKC').toLowerCase(); }
 type PreviewContact = { tags: string[]; fields: Record<string, string> };
-type PreviewState = { active: string | null; text: string; trail: string[]; waiting: boolean; field: string | null; contact: PreviewContact };
+type PreviewMessage = { kind: 'contact' | 'system'; text: string } | { kind: 'message'; text: string; buttons?: { title: string; url: string }[]; replies?: string[] };
+type PreviewState = { active: string | null; trail: PreviewMessage[]; waiting: boolean; field: string | null; contact: PreviewContact };
 
-function advance(graph: FlowGraph, start: string | null, text: string, trail: string[] = [], inputContact: PreviewContact = { tags: [], fields: {} }): PreviewState {
+function advance(graph: FlowGraph, start: string | null, text: string, trail: PreviewMessage[] = [], inputContact: PreviewContact = { tags: [], fields: {} }): PreviewState {
   let next = start;
   let contact = { tags: [...inputContact.tags], fields: { ...inputContact.fields } };
   const log = [...trail];
+  const note = (text: string) => log.push({ kind: 'system', text });
   for (let i = 0; next && i < graph.nodes.length; i++) {
     const node = graph.nodes.find(item => item.id === next);
     if (!node) break;
-    if (node.type === 'wait') return { active: node.next, text, trail: log, waiting: true, field: node.field ?? null, contact };
-    if (node.type === 'handoff') { log.push('Derivado a atención humana.'); next = null; }
-    else if (node.type === 'close') { log.push('Conversación cerrada.'); next = null; }
+    if (node.type === 'wait') return { active: node.next, trail: log, waiting: true, field: node.field ?? null, contact };
+    if (node.type === 'handoff') { note('Derivado a atención humana.'); next = null; }
+    else if (node.type === 'close') { note('Conversación cerrada.'); next = null; }
     else if (node.type === 'condition') {
       const yes = node.source && node.source !== 'message' ? matchesContactCondition(node, contact) : normalize(text) === normalize(node.value);
-      log.push(`Condición: ${yes ? 'sí' : 'no'}.`);
+      note(`Condición: ${yes ? 'sí' : 'no'}.`);
       next = yes ? node.yes : node.no;
+    } else if (node.type === 'randomizer') {
+      const chosen = pickFlowPath(node, node.sticky ? 0.5 : Math.random());
+      note(`Variación simulada: ${chosen.index + 1}.`);
+      next = chosen.next;
     } else {
-      if (node.type === 'message') log.push(`Flow: ${node.text}`, ...(node.quickReplies?.length ? [`Opciones: ${node.quickReplies.join(', ')}`] : []), ...(node.urlButtons ?? []).map(link => `Botón: ${link.title} → ${link.url}`));
-      else if (node.type === 'delay') log.push(`Espera simulada: ${node.minutes} minutos.`);
+      if (node.type === 'message') log.push({ kind: 'message', text: `Respuesta automática: ${node.text.trim()}`, buttons: node.urlButtons, replies: node.quickReplies });
+      else if (node.type === 'delay') note(`Espera simulada: ${node.minutes} minutos.`);
       else if (node.type === 'tag') {
         contact = { ...contact, tags: applyFlowTag(contact.tags, node.tag, node.operation) };
-        log.push(`${node.operation === 'remove' ? 'Etiqueta eliminada' : 'Etiqueta agregada'}: ${node.tag}.`);
-      }
-      else if (node.type === 'ai') {
-        log.push('Consulta simulada a la base de conocimiento: respuesta no encontrada.');
+        note(`${node.operation === 'remove' ? 'Etiqueta eliminada' : 'Etiqueta agregada'}: ${node.tag}.`);
+      } else if (node.type === 'ai') {
+        note('IA: sin respuesta en la base de conocimiento simulada.');
         next = node.fallback ?? null;
         continue;
-      }
-      else log.push('Consulta simulada al producto asociado.');
+      } else note('Consulta simulada al producto asociado.');
       next = node.next;
     }
   }
-  return { active: null, text, trail: log, waiting: false, field: null, contact };
+  return { active: null, trail: log, waiting: false, field: null, contact };
 }
 
-export function FlowPreview({ graph }: { graph: FlowGraph }) {
+function PhoneFrame({ children, footer, revision }: { children: ReactNode; footer?: ReactNode; revision?: number }) {
+  const messages = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (revision && messages.current) messages.current.scrollTop = messages.current.scrollHeight; }, [revision]);
+  return <div className="mx-auto w-full max-w-[300px] rounded-[2.2rem] p-[7px] shadow-lg" style={{ background: '#26243a', border: '1px solid #201e2f' }}>
+    <div className="overflow-hidden rounded-[1.8rem]" style={{ background: '#faf9fc', color: '#242338' }}>
+      <div className="flex items-center justify-center pb-2 pt-3"><span className="h-[5px] w-14 rounded-full" style={{ background: '#d6d3df' }}/></div>
+      <div className="flex items-center gap-2 border-b px-3 pb-3 pt-1" style={{ borderColor: '#eceaf1' }}>
+        <ChevronLeft size={18} color="#77718e" aria-hidden="true"/>
+        <div className="grid size-9 shrink-0 place-items-center rounded-full" style={{ background: '#eee8fe', color: '#7157ce' }}><MessageCircle size={19}/></div>
+        <div><p className="text-xs font-bold">Tu cuenta</p><p className="text-[10px]" style={{ color: '#77718e' }}>Instagram · Conversación</p></div>
+      </div>
+      <div ref={messages} className="min-h-[280px] max-h-[370px] space-y-3 overflow-y-auto px-3 py-4" aria-live="polite">{children}</div>
+      <div className="border-t p-3" style={{ borderColor: '#eceaf1' }}>{footer ?? <div className="rounded-full px-3 py-2 text-[11px]" style={{ background: '#eeedf3', color: '#77718e' }}>Mensaje…</div>}</div>
+      <div className="flex justify-center pb-3"><span className="h-[4px] w-20 rounded-full" style={{ background: '#29253c' }}/></div>
+    </div>
+  </div>;
+}
+
+function Bubble({ message, choose }: { message: PreviewMessage; choose?: (reply: string) => void }) {
+  if (message.kind === 'system') return <p className="text-center text-[10px] leading-relaxed" style={{ color: '#77718e' }}>{message.text}</p>;
+  if (message.kind === 'contact') return <div className="ml-auto max-w-[86%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-3 py-2.5 text-xs leading-relaxed" style={{ background: '#6d53d0', color: '#fff' }}>{message.text}</div>;
+  if (message.kind !== 'message') return null;
+  return <div className="space-y-2"><div className="max-w-[94%] overflow-hidden rounded-2xl rounded-bl-md" style={{ background: '#eceaf3', color: '#242338' }}><p className="whitespace-pre-wrap break-words px-3 py-2.5 text-xs leading-relaxed">{message.text || 'Escribí un mensaje'}</p>{message.buttons?.map((item, index) => <div key={index} className="flex items-center justify-center gap-1.5 border-t px-3 py-2 text-center text-[11px] font-semibold" style={{ borderColor: '#d9d5e7', color: '#694cc9' }}>{item.title || 'Tu enlace'}<ExternalLink size={12}/></div>)}</div>{message.replies?.length ? <div className="flex flex-wrap gap-1.5">{message.replies.map((reply, index) => <button type="button" key={index} disabled={!choose} onClick={() => choose?.(reply)} className="rounded-full border px-2.5 py-1 text-[11px] font-semibold" style={{ borderColor: '#c7b8f6', color: '#694cc9', background: '#fff' }}>{reply}</button>)}</div> : null}</div>;
+}
+
+function SelectedStep({ node, graph }: { node?: FlowNode; graph: FlowGraph }) {
+  return <PhoneFrame>{graph.trigger.kind === 'COMMENT' && graph.trigger.publicReply && <Bubble message={{ kind: 'system', text: `Comentario público: ${graph.trigger.publicReply}` }}/>}<Bubble message={{ kind: 'contact', text: graph.trigger.keyword && !['any', 'emoji', 'intent'].includes(graph.trigger.mode) ? graph.trigger.keyword : graph.trigger.mode === 'emoji' ? '🔥' : '¡Hola!' }}/>{node?.type === 'message' ? <Bubble message={{ kind: 'message', text: node.text.trim() ? `Respuesta automática: ${node.text.trim()}` : '', buttons: node.urlButtons, replies: node.quickReplies }}/> : <Bubble message={{ kind: 'system', text: node?.type === 'ai' ? 'Se mostrará la respuesta de tu base de conocimiento.' : node?.type === 'product' ? 'Se enviarán los datos del producto vinculado.' : node?.type === 'wait' ? 'Esperando una respuesta del contacto.' : 'Este paso modifica el flujo de la conversación.' }}/>}</PhoneFrame>;
+}
+
+function Simulation({ graph }: { graph: FlowGraph }) {
+  const result = validateFlowGraph(graph);
   const [text, setText] = useState('');
   const [state, setState] = useState<PreviewState | null>(null);
-  const result = validateFlowGraph(graph);
   if (result.error) return <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">{result.error}</p>;
-  function run() {
+  function run(value = text.trim()) {
     if (!result.graph) return;
-    const value = text.trim();
     setState(current => {
-      if (!current?.waiting) return advance(result.graph!, graph.start, value, value ? [`Contacto: ${value}`] : []);
-      const trail = [...current.trail, `Contacto: ${value}`];
+      if (!current?.waiting) return advance(result.graph!, graph.start, value, value ? [{ kind: 'contact', text: value }] : []);
+      if (!value) return current;
+      const trail: PreviewMessage[] = [...current.trail, { kind: 'contact', text: value }];
       if (!current.field) return advance(result.graph!, current.active, value, trail, current.contact);
       const captured = captureContactField(current.field, value);
-      if (!captured) return { ...current, trail: [...trail, 'El valor no es válido. El flujo espera una nueva respuesta.'] };
+      if (!captured) return { ...current, trail: [...trail, { kind: 'system', text: 'El valor no es válido. Probá otra respuesta.' }] };
       const contact = { ...current.contact, fields: { ...current.contact.fields, [captured.key]: captured.value } };
-      return advance(result.graph!, current.active, value, [...trail, `Campo guardado: ${captured.key}`], contact);
+      return advance(result.graph!, current.active, value, [...trail, { kind: 'system', text: `Campo guardado: ${captured.key}` }], contact);
     });
     setText('');
   }
-  return <section className="space-y-3 rounded-xl border border-slate-700 bg-[#161827] p-5"><div className="flex justify-between gap-2"><h3 className="font-semibold text-white">Simulación de conversación</h3><button type="button" onClick={() => { setState(null); setText(''); }} className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-white"><RotateCcw size={15}/> Reiniciar</button></div><p className="text-xs leading-relaxed text-slate-400">Probá la secuencia con respuestas de ejemplo. El contacto simulado empieza sin etiquetas ni campos. Las condiciones de texto se simulan por coincidencia literal; la IA simula que no encuentra respuesta, el catálogo y los tiempos no consultan servicios reales.</p>{state?.trail.map((line, index) => <p key={index} className="whitespace-pre-wrap rounded-lg border border-white/5 bg-slate-800/70 p-3 text-sm text-slate-200">{line}</p>)}{!state || state.waiting ? <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); run(); }}><input className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" placeholder={state?.waiting ? 'Respondé como contacto' : 'Mensaje de entrada (opcional)'} value={text} onChange={event => setText(event.target.value)} required={state?.waiting}/><button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"><Play size={15}/>{state?.waiting ? 'Responder' : 'Simular'}</button></form> : <p className="text-sm font-semibold text-emerald-300">Fin de la simulación</p>}</section>;
+  const lastMessageIndex = state?.trail.findLastIndex(item => item.kind === 'message');
+  const canReply = !state || state.waiting;
+  return <><PhoneFrame revision={state?.trail.length} footer={canReply ? <form className="flex gap-2" onSubmit={event => { event.preventDefault(); run(); }}><input aria-label="Mensaje de prueba" className="min-w-0 flex-1 rounded-full px-3 py-2 text-xs outline-none" style={{ background: '#eeedf3', color: '#242338' }} placeholder={state?.waiting ? 'Escribí una respuesta' : 'Mensaje inicial'} value={text} onChange={event => setText(event.target.value)} required={state?.waiting}/><button type="submit" title={state?.waiting ? 'Responder' : 'Iniciar simulación'} aria-label={state?.waiting ? 'Responder' : 'Iniciar simulación'} className="grid size-8 shrink-0 place-items-center rounded-full" style={{ background: '#6d53d0', color: '#fff' }}>{state?.waiting ? <ArrowUp size={16}/> : <Play size={14}/>}</button></form> : <p className="text-center text-xs font-semibold" style={{ color: '#28785d' }}>Simulación finalizada</p>}>{state ? state.trail.map((item, index) => <Bubble key={index} message={item} choose={state.waiting && index === lastMessageIndex ? run : undefined}/>) : <div className="pt-14 text-center"><MessageCircle size={28} className="mx-auto mb-3" color="#8f7ccb"/><p className="text-xs font-semibold">Probá la conversación</p><p className="mt-1 text-[11px]" style={{ color: '#77718e' }}>Ingresá un mensaje o presioná iniciar.</p></div>}</PhoneFrame><button type="button" onClick={() => { setState(null); setText(''); }} className="mx-auto inline-flex items-center gap-2 text-xs text-slate-400 hover:text-indigo-400"><RotateCcw size={14}/> Reiniciar prueba</button><p className="text-center text-[11px] leading-relaxed text-slate-400">Simulación local: coincidencia literal de texto, tiempos, catálogo e IA ilustrativos. No se envían mensajes.</p></>;
+}
+
+export function FlowPreview({ graph, selected }: { graph: FlowGraph; selected: string }) {
+  const [tab, setTab] = useState<'step' | 'simulation'>('step');
+  return <section className="space-y-4 rounded-xl border border-slate-700 bg-[#191b2a] p-4"><div className="flex items-center gap-2"><Smartphone size={19} className="text-indigo-400"/><h3 className="font-semibold text-white">Vista de teléfono</h3></div><div className="flex gap-1 rounded-lg bg-slate-800 p-1" role="group" aria-label="Modo de vista previa"><button type="button" aria-pressed={tab === 'step'} onClick={() => setTab('step')} className={`flex-1 rounded-md px-2 py-2 text-xs font-semibold ${tab === 'step' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>Mensaje</button><button type="button" aria-pressed={tab === 'simulation'} onClick={() => setTab('simulation')} className={`flex-1 rounded-md px-2 py-2 text-xs font-semibold ${tab === 'simulation' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>Probar flujo</button></div>{tab === 'step' ? <><SelectedStep graph={graph} node={graph.nodes.find(node => node.id === selected)}/><p className="text-center text-[11px] text-slate-400">Vista del paso seleccionado, actualizada al editar.</p></> : <Simulation key={JSON.stringify(graph)} graph={graph}/>}</section>;
 }

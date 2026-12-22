@@ -84,6 +84,28 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
     expect(timeline.automationPaused).toBe(true);
     expect(timeline.messages.map(message => message.text)).toEqual(expect.arrayContaining([text, 'Respuesta automática: reply-0', 'human please', 'manual reply A']));
 
+    // Exact opt-out commands have precedence over even an explicitly configured rule.
+    await portalDb.instagramAutomationRule.create({ data: { connectionId: a.id, kind: 'DM', keyword: 'stop', responseText: 'must not send' } });
+    await portalDb.flowContact.update({ where: { id: timeline.id }, data: { automationPaused: false } });
+    const queuedBeforeStop = dm(accounts[0], 'queued-before-stop', text);
+    await ingestInstagramAutomationEvent(queuedBeforeStop);
+    const beforeStop = await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { connectionId_kind_externalId: { connectionId: a.id, kind: 'DM', externalId: 'queued-before-stop' } } });
+    expect(beforeStop.status).toBe('QUEUED');
+    const stop = { ...dm(accounts[0], 'stop-mid', ' STOP '), occurredAt: new Date(Date.now() - 1) };
+    await ingestInstagramAutomationEvent(stop);
+    expect((await portalDb.flowContact.findUniqueOrThrow({ where: { id: timeline.id } })).automationOptedOut).toBe(true);
+    expect(await processInstagramAutomationEvent(beforeStop.id)).toBe('UNAVAILABLE');
+    expect((await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { id: beforeStop.id } })).status).toBe('RECEIVED');
+    await ingestInstagramAutomationEvent(dm(accounts[0], 'blocked-mid', text));
+    expect((await portalDb.instagramAutomationEvent.findFirstOrThrow({ where: { connectionId: a.id, externalId: 'blocked-mid' } })).status).toBe('RECEIVED');
+    await portalDb.flowContact.update({ where: { id: timeline.id }, data: { automationPaused: true } });
+    await ingestInstagramAutomationEvent(dm(accounts[0], 'start-mid', 'SUSCRIBIRSE'));
+    await ingestInstagramAutomationEvent(stop);
+    const optedIn = await portalDb.flowContact.findUniqueOrThrow({ where: { id: timeline.id } });
+    expect(optedIn.automationOptedOut).toBe(false);
+    expect(optedIn.automationPaused).toBe(true);
+    expect((await portalDb.flowContact.findFirstOrThrow({ where: { connectionId: b.id } })).automationOptedOut).toBe(false);
+
     const occurredAt = new Date();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ id: '555', text, timestamp: occurredAt.toISOString(), media: { id: '666' }, from: { id: '999' } }))

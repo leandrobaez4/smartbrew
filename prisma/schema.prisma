@@ -336,6 +336,7 @@ model PortalMember {
   connection      InstagramConnection?
   ownedFlowWorkspace FlowWorkspace?
   flowMemberships FlowWorkspaceMembership[]
+  flowApiKeys FlowApiKey[]
 }
 
 enum FlowWorkspaceRole {
@@ -409,13 +410,47 @@ model InstagramConnection {
   webhookSubscribed Boolean      @default(false)
   automationEnabled Boolean      @default(false)
   flowAutomations   FlowAutomation[]
+  flowFolders       FlowFolder[]
   flowRuns          FlowRun[]
   rules             InstagramAutomationRule[]
   events            InstagramAutomationEvent[]
   contacts          FlowContact[]
+  contactSegments   FlowContactSegment[]
+  replySnippets     FlowReplySnippet[]
   flowAiSettings    FlowAiSettings?
   flowKnowledge     FlowKnowledgeEntry[]
   flowProducts      FlowCatalogProduct[]
+  flowApiKeys       FlowApiKey[]
+}
+
+// External API credentials are bound to an authorization generation and to
+// the member who issued them. No plaintext credential is persisted.
+enum FlowApiScope {
+  CONTACTS
+  CATALOG
+  ANALYTICS
+}
+
+model FlowApiKey {
+  id               String @id @default(cuid())
+  connectionId     String
+  connection       InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  createdById      String
+  createdBy        PortalMember @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  authorizationAt  DateTime
+  name             String
+  tokenHash        String @unique
+  prefix           String
+  scopes           FlowApiScope[]
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  rateWindowStart  DateTime @default(now())
+  requestCount     Int @default(0)
+  createdAt        DateTime @default(now())
+
+  @@index([connectionId, authorizationAt, revokedAt, expiresAt])
+  @@index([createdById])
 }
 
 model FlowAiSettings {
@@ -536,7 +571,10 @@ model FlowContact {
   status            String              @default("OPEN")
   unread            Boolean             @default(true)
   automationPaused  Boolean             @default(false)
+  automationOptedOut Boolean            @default(false)
+  automationPreferenceAt DateTime?
   assignedMemberId  String?
+  reminderAt        DateTime?
   lastInboundAt     DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
@@ -544,6 +582,32 @@ model FlowContact {
 
   @@unique([connectionId, instagramScopedId, authorizationAt])
   @@index([connectionId, authorizationAt, lastInboundAt])
+  @@index([connectionId, authorizationAt, reminderAt])
+}
+
+model FlowContactSegment {
+  id              String              @id @default(cuid())
+  connectionId    String
+  connection      InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  authorizationAt DateTime
+  name            String
+  conditions      Json
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@unique([connectionId, authorizationAt, name])
+}
+
+model FlowReplySnippet {
+  id           String              @id @default(cuid())
+  connectionId String
+  connection   InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  title        String
+  text         String
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@unique([connectionId, title])
 }
 
 model FlowInboxMessage {
@@ -577,6 +641,10 @@ model FlowAutomation {
   title              String
   draft              Json
   enabled            Boolean             @default(false)
+  archivedAt         DateTime?
+  nextMediaId        String?
+  folderId           String?
+  folder             FlowFolder?         @relation(fields: [folderId], references: [id], onDelete: SetNull)
   publishedVersionId String?             @unique
   publishedVersion   FlowVersion?        @relation("PublishedFlowVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
   versions           FlowVersion[]       @relation("AutomationVersions")
@@ -586,6 +654,19 @@ model FlowAutomation {
   updatedAt          DateTime            @updatedAt
 
   @@index([connectionId, enabled])
+  @@index([connectionId, archivedAt, folderId])
+}
+
+model FlowFolder {
+  id           String              @id @default(cuid())
+  connectionId String
+  connection   InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  name         String
+  automations  FlowAutomation[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@unique([connectionId, name])
 }
 
 // A destination belongs to a published automation/authorization, never to a
