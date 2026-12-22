@@ -2,9 +2,13 @@
 
 ## Alcance
 
-El dashboard de clientes está en `https://flow.smartbrew.tech`. El portal admite
-negocios invitados, cada uno con una cuenta profesional de
-Instagram. El negocio autoriza su cuenta, habilita la recepción de eventos y
+El dashboard de clientes está en `https://flow.smartbrew.tech`. El registro
+público está en `/portal/signup` y el inicio de sesión en `/portal/login`.
+Cada negocio confirma su correo mediante un enlace de 30 minutos, elige su contraseña y crea un espacio independiente. Las invitaciones
+de equipo y el acceso temporal de revisión siguen sus propios recorridos.
+La conexión de una cuenta profesional y las automatizaciones de Instagram
+dependen de los permisos de Meta. Para cuentas habilitadas, el negocio autoriza
+su cuenta, habilita la recepción de eventos y
 configura reglas independientes por palabra clave o frase. La automatización
 responde cuando alguien envía un DM o comenta una publicación propia con una
 coincidencia exacta o una variante reconocida de la regla. Por ejemplo, `info`
@@ -62,7 +66,7 @@ Configurar `INSTAGRAM_OAUTH_CLIENT_ID`, `INSTAGRAM_OAUTH_CLIENT_SECRET`,
 `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`,
 `APP_URL` (HTTPS) y `CRON_SECRET` para el cron de mantenimiento. Verificar
 que `SESSION_SECRET`, `RESEND_API_KEY` y `PORTAL_EMAIL_FROM` ya estén configurados
-para las invitaciones. Los valores secretos se cargan en el gestor de secretos.
+para las invitaciones y la confirmación del registro público. Los valores secretos se cargan en el gestor de secretos.
 No cambiar las credenciales del bot privado sin verificar su integración.
 El consumidor anterior del bot también exige las dos claves de firma de QStash,
 una URL HTTPS y eventos que identifiquen su cuenta reservada. Dejar que terminen
@@ -83,10 +87,11 @@ administrador. Si vence o se revoca, el panel indica que hay que autorizarla
 otra vez. La firma de imágenes tiene su propia clave estable, independiente de
 las renovaciones del token.
 
-Invitar dos correos de prueba desde `/admin/instagram`. Activar las invitaciones
-y conectar dos cuentas profesionales propias diferentes de la cuenta reservada
-del bot. Para pruebas antes de Advanced Access, asignar los roles de prueba
-correspondientes en Meta a las cuentas que autoricen la aplicación.
+Crear dos cuentas independientes mediante el registro público o las invitaciones
+administradas desde `/admin/instagram`. Completar el alta y conectar dos cuentas
+profesionales propias diferentes de la cuenta reservada del bot. Para pruebas
+antes de Advanced Access, asignar los roles de prueba correspondientes en Meta
+a las cuentas que autoricen la aplicación.
 
 ## Evidencia y pruebas antes de enviar
 
@@ -134,7 +139,7 @@ URLs privadas y tokens. Usar un acceso de prueba diferente al del revisor.
 Completar estas descripciones con las acciones reales y el video verificado
 antes de enviarlas. Declarar el tratamiento de datos conforme al despliegue.
 
-**Basic:** SmartBrew allows invited businesses to connect their professional
+**Basic:** SmartBrew allows businesses to connect their professional
 Instagram account through Instagram Login. We use the authorized account ID
 and username to show the business which account they connected and to identify
 the correct account for rules, incoming events and replies. Each business sees

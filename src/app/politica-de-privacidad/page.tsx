@@ -29,8 +29,9 @@ const sections = [
           datos de pago.
         </p>
         <p>
-          Los negocios invitados al portal proporcionan su correo electrónico, una
-          contraseña protegida mediante hash y los datos de la cuenta profesional
+          Los negocios que se registran en el portal proporcionan su correo electrónico,
+          el nombre de su espacio de trabajo y una contraseña protegida mediante hash,
+          además de los datos de la cuenta profesional
           que autorizan en Instagram. Guardamos cifrado el token de autorización
           de esa cuenta. También guardamos las reglas de respuesta que configura
           el negocio.
@@ -54,6 +55,7 @@ const sections = [
       <>
         <p>Utilizamos la información únicamente para:</p>
         <ul>
+          <li>confirmar el correo y habilitar el acceso al portal;</li>
           <li>detectar comentarios o mensajes que soliciten información;</li>
           <li>identificar el producto relacionado con una publicación;</li>
           <li>responder por Instagram con información y enlaces solicitados;</li>
@@ -93,7 +95,7 @@ const sections = [
       <p>
         Para operar el servicio podemos utilizar proveedores de infraestructura,
         alojamiento, base de datos y procesamiento de tareas, incluidos Meta,
-        Vercel y Upstash/QStash. Estos proveedores pueden procesar información en
+        Vercel, Upstash/QStash y Resend para el envío de correos de acceso. Estos proveedores pueden procesar información en
         otros países y actúan bajo sus propias condiciones de seguridad y
         privacidad. Solo compartimos los datos necesarios para prestar el servicio
         o cumplir una obligación legal.
@@ -132,6 +134,12 @@ const sections = [
           credenciales y reducir el riesgo de pérdida, uso indebido o acceso no
           autorizado. Ningún sistema conectado a internet puede garantizar seguridad
           absoluta.
+        </p>
+        <p>
+          Los enlaces de confirmación del registro vencen a los 30 minutos. Los
+          datos de registros pendientes y los contadores de intentos de registro
+          se eliminan mediante el proceso diario una vez vencidos. Los contadores
+          utilizan una huella de la dirección IP, sin guardar la dirección original.
         </p>
         <p>
           Para el portal de automatización, conservamos los últimos 30 días de
@@ -272,7 +280,7 @@ export default function PrivacyPolicyPage() {
                 SmartBrew es el responsable del tratamiento descrito en esta
                 política. El servicio se opera desde Argentina y ofrece selección
                 de productos, contenidos y un portal de automatización de mensajes
-                y comentarios de Instagram para negocios invitados.
+                y comentarios de Instagram para negocios registrados.
               </p>
             </section>
 

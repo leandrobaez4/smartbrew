@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { sendPortalInvitation } from './portal-email';
+import { sendPortalInvitation, sendSignupConfirmation } from './portal-email';
 beforeEach(() => {
   vi.stubEnv('RESEND_API_KEY', 'private-key');
   vi.stubEnv('PORTAL_EMAIL_FROM', 'SmartBrew <invitaciones@smartbrew.tech>');
@@ -36,4 +36,18 @@ it('fails before sending when configuration is missing', async () => {
 it.each([Response.json({ message: 'private provider details' }, { status: 403 }), Response.json({})])('does not claim success on rejection or malformed response', async response => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
   await expect(sendPortalInvitation('member@example.com', 'code', 'hash')).rejects.toThrow('No se pudo confirmar el envío del email.');
+});
+
+it('sends the confirmation link from the configured Flow origin without exposing credentials', async () => {
+  vi.stubEnv('INSTAGRAM_FLOW_ORIGIN', 'https://flow.smartbrew.tech');
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: 'signup-email' }));
+  vi.stubGlobal('fetch', fetchMock);
+  await sendSignupConfirmation('owner@example.com', 'token', 'digest');
+  const options = fetchMock.mock.calls[0][1];
+  expect(options.headers['Idempotency-Key']).toBe('flow-signup/digest');
+  const message = JSON.parse(options.body);
+  expect(message.to).toEqual(['owner@example.com']);
+  expect(message.text).toContain('https://flow.smartbrew.tech/portal/signup/confirm#token=token');
+  expect(message.text).toContain('30 minutos');
+  expect(message.text).not.toContain('private-key');
 });

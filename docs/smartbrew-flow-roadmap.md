@@ -18,7 +18,7 @@ El desarrollo se organiza por etapas. El sitio institucional está publicado. La
 Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 
 - [x] Dashboard de clientes con identidad SmartBrew Flow y subdominio HTTPS.
-- [x] Acceso de clientes por invitación, activación de cuenta y sesión independiente.
+- [x] Acceso inicial de clientes por invitación, activación de cuenta y sesión independiente.
 - [x] Conexión OAuth oficial de Instagram Business/Creator, token cifrado, desvinculación y renovación automática de credenciales vigentes.
 - [x] URL OAuth de Flow registrada en Meta junto con la URL existente de SmartBrew; configuración de Production en Vercel.
 - [x] Configuración por cliente y una cuenta profesional por miembro, con aislamiento de credenciales, reglas y eventos.
@@ -31,20 +31,22 @@ Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 - [x] Revocación y eliminación de datos, acceso temporal aislado para el revisor de Meta.
 - [x] Bot propio de SmartBrew separado de los clientes, con identificación del producto y envío de su enlace. La generalización a cada negocio forma parte del roadmap.
 - [x] Build de producción del dashboard verificado. Pruebas de TypeScript y 963 pruebas automatizadas aprobadas en la entrega inicial; revisión de las pantallas autenticadas con datos sintéticos.
-- [ ] Validar el recorrido íntegro de cada cliente con cuentas profesionales reales: invitación, OAuth, recepción, respuesta automática, respuesta manual, renovación, revocación y eliminación.
+- [ ] Validar el recorrido íntegro de cada cliente con cuentas profesionales reales: registro, OAuth, recepción, respuesta automática, respuesta manual, renovación, revocación y eliminación.
 - [ ] Confirmar el acceso avanzado y la elegibilidad comercial de terceros en Meta (revisión final).
 
 ## 1. Sitio institucional y entrada al producto · P0 · Completado
 
 - [x] Implementar la portada institucional en la raíz de `https://flow.smartbrew.tech/`, con identidad visual propia coherente con el dashboard.
 - [x] Comunicar el beneficio, el funcionamiento de comentario a DM y las automatizaciones de mensajes privados con ejemplos claros.
-- [x] Incorporar navegación, casos de uso, preguntas frecuentes, política de privacidad y llamada a iniciar sesión.
-- [x] Mantener la activación por invitación, el acceso de clientes y el acceso temporal del revisor desde sus rutas existentes.
+- [x] Incorporar navegación, casos de uso, preguntas frecuentes, política de privacidad y llamadas separadas a crear cuenta e iniciar sesión.
+- [x] Actualizar la portada para dirigir el registro público a `/portal/signup`, mantener el inicio de sesión y explicar la habilitación pendiente de los permisos de Meta.
+- [x] Mantener las invitaciones de equipo y la activación de invitados existentes, junto con el acceso temporal del revisor desde sus rutas correspondientes.
 - [x] Definir metadatos propios del sitio público y evitar indexación del dashboard y el acceso privado.
 - [x] Verificar diseño adaptable y navegación en escritorio y móvil (390 px), y el formulario de invitación en un entorno local aislado.
-- [x] Validar el subdominio, la portada, el acceso al login y el regreso al sitio en producción. Vercel confirmó el despliegue `2fa8c07`; seis pruebas de routing cubren el host de Flow, el dominio principal y las rutas de acceso y callback.
+- [x] Validar el subdominio, la portada, el acceso al login y el regreso al sitio en producción. Vercel confirmó el despliegue inicial `2fa8c07`; seis pruebas de routing cubren el host de Flow, el dominio principal y las rutas de acceso y callback.
+- [ ] Verificar el recorrido público de registro y alta de cuenta en producción, con validación del email y acceso al dashboard.
 
-**Criterio de aceptación.** Una persona sin sesión entiende qué ofrece Flow desde la portada, un cliente existente accede al dashboard y un cliente invitado activa su cuenta. Las rutas OAuth funcionan desde el mismo dominio en el que se inició la sesión.
+**Criterio de aceptación.** Una persona sin sesión entiende qué ofrece Flow y puede registrarse desde la portada, un cliente existente inicia sesión y los colaboradores invitados pueden sumarse al espacio de su equipo. La conexión y las automatizaciones de Instagram dependen de los permisos habilitados por Meta. Las rutas OAuth funcionan desde el mismo dominio en el que se inició la sesión.
 
 ## 2. Espacios de trabajo y equipos · P0
 
@@ -173,7 +175,7 @@ Procedimiento de revisión existente: [instagram-messaging-review.md](instagram-
 
 - [ ] Definir la propuesta comercial propia de SmartBrew Flow, público objetivo y formas de contratación con el usuario.
 - [ ] Decidir el modelo de monetización, niveles de servicio, límites de uso y criterios de medición cuando se acuerde la estrategia.
-- [ ] Definir alta autoservicio, invitaciones y atención de clientes en función del modelo elegido y de la habilitación de Meta.
+- [ ] Definir los límites y condiciones comerciales del alta autoservicio y la atención de clientes en función del modelo elegido y de la habilitación de Meta.
 - [ ] Implementar contratación, acceso por plan y facturación únicamente cuando se definan las condiciones comerciales.
 
 **Criterio de aceptación.** Existe una estrategia comercial acordada, con costos y mediciones verificables, antes de implementar su modalidad de cobro.

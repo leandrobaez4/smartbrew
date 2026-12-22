@@ -17,6 +17,8 @@ export async function maintainInstagramAutomations(now = new Date()) {
     console.info('[Instagram maintenance] SmartBrew credential', { status: smartBrewRefresh });
   }
   await portalDb.smartBrewInstagramOAuthState.deleteMany({ where: { expiresAt: { lte: now } } });
+  await portalDb.flowSignupLimit.deleteMany({ where: { windowEnd: { lte: now } } });
+  await portalDb.flowSignup.deleteMany({ where: { expiresAt: { lte: now } } });
   const retentionCutoff = new Date(now.getTime() - RETENTION_DAYS * DAY);
   const staleClaim = new Date(now.getTime() - 10 * 60 * 1000);
 

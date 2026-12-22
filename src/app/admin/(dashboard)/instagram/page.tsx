@@ -59,7 +59,7 @@ export default async function InstagramAdmin({ searchParams }: { searchParams: P
         </button>
       </form>
     </section>
-    <p>Invitaciones a SmartBrew Flow. Cada cliente configura las respuestas de su propia cuenta profesional de Instagram.</p>
+    <p>Accesos de clientes a SmartBrew Flow. Cada cliente puede registrarse y configurar las respuestas de su propia cuenta profesional de Instagram. También podés enviar una invitación desde acá.</p>
     <a className="underline" href={`${clientPortalOrigin}/portal/login`}>Abrir SmartBrew Flow</a>
     <InviteForm portalOrigin={clientPortalOrigin} />
     <MetaReviewForm />
@@ -77,7 +77,7 @@ export default async function InstagramAdmin({ searchParams }: { searchParams: P
         <td className="p-3 border-b">{date(m.connection!.updatedAt)}</td><td className="p-3 border-b">{date(m.connection!.expiresAt)}</td>
       </tr>)}</tbody></table></div>}
     <h2 className="text-xl font-semibold">Todos los accesos ({members.length})</h2>
-    {members.length === 0 && <p>No hay usuarios invitados.</p>}
+    {members.length === 0 && <p>Todavía no hay usuarios registrados.</p>}
     {members.map(m => <div key={m.id} className="border rounded p-4 flex flex-wrap justify-between gap-3"><span>{m.reviewExpiresAt ? `Revisión Meta · ${m.id} · Vence ${date(m.reviewExpiresAt)}` : m.email} · {m.disabled ? 'Revocado' : m.reviewExpiresAt && m.reviewExpiresAt <= new Date() ? 'Vencido' : 'Habilitado'}</span>
       {!m.disabled && <form action={revokeMember}><input type="hidden" name="memberId" value={m.id} /><button type="submit" className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-red-700 bg-red-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:border-red-800 hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">Revocar acceso y eliminar conexión, reglas e historial</button></form>}
     </div>)}

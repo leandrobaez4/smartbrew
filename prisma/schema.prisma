@@ -339,6 +339,18 @@ model PortalMember {
   flowApiKeys FlowApiKey[]
 }
 
+// Pending public registration. Credentials and workspace access are only
+// created after the recipient presents the single-use email token.
+model FlowSignup {
+  email         String   @id
+  workspaceName String
+  tokenHash     String   @unique
+  expiresAt     DateTime
+  requestedAt   DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
 enum FlowWorkspaceRole {
   OWNER
   ADMIN
@@ -393,6 +405,15 @@ model PortalSession {
   oauthExpiresAt DateTime?
 
   @@index([memberId])
+}
+
+// Short-lived registration counters contain a keyed hash, never a raw IP.
+model FlowSignupLimit {
+  key       String   @id
+  attempts  Int
+  windowEnd DateTime
+
+  @@index([windowEnd])
 }
 
 model InstagramConnection {

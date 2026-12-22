@@ -9,6 +9,7 @@ import {
 import styles from './page.module.css';
 
 const portal = '/portal/login';
+const signup = '/portal/signup';
 const privacy = 'https://www.smartbrew.tech/politica-de-privacidad';
 
 function Brand() {
@@ -85,9 +86,9 @@ const featureCards = [
 ];
 
 const steps = [
-  { icon: Camera, title: 'Conectá Instagram', copy: 'Vinculá tu cuenta profesional a través de la autorización de Instagram.' },
-  { icon: SlidersHorizontal, title: 'Elegí una automatización', copy: 'Usá una plantilla o diseñá tu flujo con los mensajes, enlaces y preguntas de tu negocio.' },
-  { icon: Zap, title: 'Activá y seguí los resultados', copy: 'Habilitá las automatizaciones y revisá su actividad desde tu dashboard.' },
+  { icon: UsersRound, title: 'Creá tu cuenta', copy: 'Confirmá tu email, elegí tu contraseña y accedé al espacio de trabajo de tu negocio.' },
+  { icon: SlidersHorizontal, title: 'Explorá las automatizaciones', copy: 'Conocé el editor de flujos y las plantillas que podés usar para tu negocio.' },
+  { icon: Camera, title: 'Conectá y activá Instagram', copy: 'Cuando Meta habilite los permisos para tu cuenta profesional, vinculala y activá tus automatizaciones.' },
 ];
 
 const cases = [
@@ -97,9 +98,9 @@ const cases = [
 ];
 
 const questions = [
-  { question: '¿Cómo puedo acceder a SmartBrew Flow?', answer: 'En esta etapa el acceso se habilita por invitación. Si ya tenés una, podés ingresar o activarla desde la pantalla de acceso.' },
-  { question: '¿Qué cuenta de Instagram necesito?', answer: 'Una cuenta profesional de Instagram (empresa o creador). Durante la etapa de acceso por invitación, la conexión también depende de los permisos habilitados por Meta para cada cuenta.' },
-  { question: '¿Necesito saber programar?', answer: 'Creá una automatización con el asistente de plantillas o conectá pasos en el editor visual. Podés probar el recorrido, guardar un borrador, publicar y pausar el flujo.' },
+  { question: '¿Cómo puedo acceder a SmartBrew Flow?', answer: 'Registrate con tu email, confirmalo mediante el enlace que recibís y elegí tu contraseña para acceder al dashboard. Si ya tenés una cuenta, iniciá sesión. Para sumarte al espacio de un equipo existente, podés aceptar la invitación que recibiste por email.' },
+  { question: '¿Qué cuenta de Instagram necesito?', answer: 'Una cuenta profesional de Instagram (empresa o creador). La conexión y el envío de mensajes a través de Flow requieren los permisos correspondientes de Meta, cuya habilitación general para terceros está pendiente.' },
+  { question: '¿Necesito saber programar?', answer: 'Creá una automatización con el asistente de plantillas o conectá pasos en el editor visual. Con tu cuenta de Instagram habilitada, podés probar el recorrido, guardar un borrador, publicar y pausar el flujo.' },
   { question: '¿Puedo responder personalmente?', answer: 'Sí. Desde Inbox podés consultar una conversación, asignarla a tu equipo, pausar las respuestas automáticas y responder dentro de la ventana habilitada por Instagram.' },
   { question: '¿Cómo se protege mi cuenta?', answer: 'La autorización se realiza en Instagram. Las credenciales de conexión se guardan cifradas y podés desvincular tu cuenta desde la configuración de Flow.' },
 ];
@@ -144,10 +145,10 @@ export default function FlowInstitutionalPage() {
             <h1>Transformá tus<br className={styles.desktopBreak} /> interacciones en <em>conversaciones.</em></h1>
             <p>Respondé mensajes y comentarios en automático, compartí información de tu negocio y atendé más consultas desde una sola plataforma.</p>
             <div className={styles.heroActions}>
-              <Link href={portal} className={styles.primaryButton}>Entrar a Flow <ArrowRight size={19} aria-hidden="true" /></Link>
+              <Link href={signup} className={styles.primaryButton}>Crear cuenta <ArrowRight size={19} aria-hidden="true" /></Link>
               <a href="#como-funciona" className={styles.secondaryButton}>Ver cómo funciona <ArrowDown size={17} aria-hidden="true" /></a>
             </div>
-            <p className={styles.heroFootnote}><ShieldCheck size={16} aria-hidden="true" /> Acceso por invitación · Autorización mediante Instagram</p>
+            <p className={styles.heroFootnote}><ShieldCheck size={16} aria-hidden="true" /> Registro abierto · Conexión y automatización sujetas a los permisos de Meta</p>
           </div>
           <Example />
         </div>
@@ -169,7 +170,7 @@ export default function FlowInstitutionalPage() {
             <h3>Conocé qué está pasando en tu Instagram.</h3>
             <p>Identificá qué flujos están activos, consultá las respuestas aceptadas por Meta y seguí las conversaciones, captación y aperturas de enlaces.</p>
             <ul>{['Estado de tu conexión y automatizaciones', 'Contactos, equipo e Inbox de conversaciones', 'Actividad, resultados y clics de enlaces con seguimiento'].map(item => <li key={item}><CircleCheck size={18} aria-hidden="true" />{item}</li>)}</ul>
-            <Link href={portal} className={styles.textLink}>Ir al dashboard <ArrowRight size={17} aria-hidden="true" /></Link>
+            <Link href={signup} className={styles.textLink}>Crear cuenta <ArrowRight size={17} aria-hidden="true" /></Link>
           </div>
           <ActivityPreview />
         </div>
@@ -177,12 +178,12 @@ export default function FlowInstitutionalPage() {
       <section id="como-funciona" className={styles.stepsSection}>
         <div className={styles.section}>
           <div className={styles.sectionIntro}>
-            <span className={styles.sectionLabel}>Cómo funciona</span><h2>Empezá en tres pasos.</h2><p>Una vez habilitado tu acceso, creá tus propias automatizaciones desde la aplicación.</p>
+            <span className={styles.sectionLabel}>Cómo funciona</span><h2>Empezá en tres pasos.</h2><p>Registrate y prepará tus automatizaciones desde la aplicación.</p>
           </div>
           <ol className={styles.stepsGrid}>
             {steps.map(({ icon: Icon, title, copy }) => <li key={title}><div className={styles.stepTop}><span className={styles.stepIcon}><Icon size={24} aria-hidden="true" /></span></div><h3>{title}</h3><p>{copy}</p></li>)}
           </ol>
-          <div className={styles.stepsCta}><Link href={portal} className={styles.primaryButton}>Acceder a SmartBrew Flow <ArrowRight size={19} aria-hidden="true" /></Link></div>
+          <div className={styles.stepsCta}><Link href={signup} className={styles.primaryButton}>Crear cuenta <ArrowRight size={19} aria-hidden="true" /></Link></div>
         </div>
       </section>
       <section id="casos" className={`${styles.section} ${styles.casesSection}`}>
@@ -208,13 +209,13 @@ export default function FlowInstitutionalPage() {
         <div className={styles.ctaInner}>
           <Workflow size={37} strokeWidth={1.75} aria-hidden="true" />
           <h2>Tu próximo mensaje,<br className={styles.desktopBreak} /> en automático.</h2>
-          <p>Si ya recibiste tu invitación, ingresá y empezá a configurar tus respuestas.</p>
-          <Link href={portal} className={styles.ctaButton}>Entrar a Flow <ArrowRight size={19} aria-hidden="true" /></Link>
+          <p>Creá tu cuenta y conocé las herramientas de automatización de tu negocio.</p>
+          <Link href={signup} className={styles.ctaButton}>Crear cuenta <ArrowRight size={19} aria-hidden="true" /></Link>
         </div>
       </section>
     </main>
     <footer className={styles.footer}>
-      <div className={styles.footerInner}><Brand /><span>Automatización de Instagram, un producto de SmartBrew.</span><nav aria-label="Enlaces del pie de página"><a href="https://www.smartbrew.tech/">SmartBrew <ArrowUpRight size={13} aria-hidden="true" /></a><a href={privacy}>Privacidad</a><Link href={portal}>Acceso</Link></nav></div>
+      <div className={styles.footerInner}><Brand /><span>Automatización de Instagram, un producto de SmartBrew.</span><nav aria-label="Enlaces del pie de página"><a href="https://www.smartbrew.tech/">SmartBrew <ArrowUpRight size={13} aria-hidden="true" /></a><a href={privacy}>Privacidad</a><Link href={portal}>Iniciar sesión</Link><Link href={signup}>Crear cuenta</Link></nav></div>
     </footer>
   </div>;
 }

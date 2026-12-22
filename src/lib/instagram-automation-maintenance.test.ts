@@ -4,12 +4,14 @@ const mocks = vi.hoisted(() => ({
   updateEvents: vi.fn(), deleteEvents: vi.fn(), findEvents: vi.fn(),
   updateConnections: vi.fn(), findConnections: vi.fn(), refresh: vi.fn(),
   inboxUpdate: vi.fn(), inboxDelete: vi.fn(), executeRaw: vi.fn(), linkClickDelete: vi.fn(),
-  open: vi.fn(), seal: vi.fn(), enqueue: vi.fn(), refreshSmartBrew: vi.fn(), deleteOAuthStates: vi.fn(),
+  open: vi.fn(), seal: vi.fn(), enqueue: vi.fn(), refreshSmartBrew: vi.fn(), deleteOAuthStates: vi.fn(), deleteSignupLimits: vi.fn(), deleteSignups: vi.fn(),
 }));
 vi.mock('@/lib/portal', () => ({ portalDb: {
   instagramAutomationEvent: { updateMany: mocks.updateEvents, deleteMany: mocks.deleteEvents, findMany: mocks.findEvents },
   instagramConnection: { updateMany: mocks.updateConnections, findMany: mocks.findConnections },
   smartBrewInstagramOAuthState: { deleteMany: mocks.deleteOAuthStates },
+  flowSignupLimit: { deleteMany: mocks.deleteSignupLimits },
+  flowSignup: { deleteMany: mocks.deleteSignups },
   flowInboxMessage: { updateMany: mocks.inboxUpdate, deleteMany: mocks.inboxDelete },
   $executeRaw: mocks.executeRaw,
   flowLinkClickDay: { deleteMany: mocks.linkClickDelete },
@@ -33,6 +35,8 @@ beforeEach(() => {
   mocks.findEvents.mockResolvedValue([]);
   mocks.refreshSmartBrew.mockResolvedValue('not_due');
   mocks.deleteOAuthStates.mockResolvedValue({ count: 0 });
+  mocks.deleteSignupLimits.mockResolvedValue({ count: 0 });
+  mocks.deleteSignups.mockResolvedValue({ count: 0 });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -66,6 +70,8 @@ it('includes the reserved account in daily maintenance and isolates its failures
   await expect(maintainInstagramAutomations(now)).resolves.toMatchObject({ smartBrewRefresh: 'refreshed' });
   expect(mocks.refreshSmartBrew).toHaveBeenCalledWith(now);
   expect(mocks.deleteOAuthStates).toHaveBeenCalledWith({ where: { expiresAt: { lte: now } } });
+  expect(mocks.deleteSignupLimits).toHaveBeenCalledWith({ where: { windowEnd: { lte: now } } });
+  expect(mocks.deleteSignups).toHaveBeenCalledWith({ where: { expiresAt: { lte: now } } });
   mocks.refreshSmartBrew.mockRejectedValue(new Error('provider failure'));
   await expect(maintainInstagramAutomations(now)).resolves.toMatchObject({ smartBrewRefresh: 'failed', removed: 2 });
 });
