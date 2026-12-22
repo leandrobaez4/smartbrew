@@ -6,9 +6,9 @@ const categories = [
   { id: 'all', label: 'Todas' }, { id: 'comments', label: 'Comentarios' }, { id: 'stories', label: 'Historias' }, { id: 'messages', label: 'Mensajes' }, { id: 'ai', label: 'IA' }, { id: 'sales', label: 'Captación' },
 ];
 const styles: Record<TemplateCategory, { Icon: typeof BookOpen; icon: string; label: string }> = {
-  comments: { Icon: MessageCircle, icon: 'bg-fuchsia-500/15 text-fuchsia-300', label: 'Comentario → DM' },
-  stories: { Icon: Sparkles, icon: 'bg-amber-500/12 text-amber-200', label: 'Historias' },
-  messages: { Icon: MessageSquareText, icon: 'bg-indigo-500/15 text-indigo-300', label: 'Mensaje directo' },
+  comments: { Icon: MessageCircle, icon: 'bg-[var(--flow-soft)] text-[var(--flow-primary)]', label: 'Comentario → DM' },
+  stories: { Icon: Sparkles, icon: 'bg-[var(--flow-copper-soft)] text-[var(--flow-copper-ink)]', label: 'Historias' },
+  messages: { Icon: MessageSquareText, icon: 'bg-[var(--flow-cream)] text-[var(--flow-ink)]', label: 'Mensaje directo' },
   ai: { Icon: CircleHelp, icon: 'bg-cyan-500/15 text-cyan-300', label: 'Inteligencia artificial' },
   sales: { Icon: UsersRound, icon: 'bg-emerald-500/15 text-emerald-300', label: 'Captación de contactos' },
 };

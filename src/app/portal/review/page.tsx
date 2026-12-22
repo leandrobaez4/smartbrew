@@ -20,11 +20,11 @@ export default function MetaReviewPage() {
 
   return (
     <FlowAuthShell title="Revisión de Meta" description="Acceso al espacio de pruebas de SmartBrew Flow para verificar las funciones de Instagram.">
-      <div className="mb-6 flex items-start gap-3 rounded-xl border border-indigo-400/25 bg-indigo-500/10 p-4 text-sm leading-relaxed text-indigo-200">
+      <div className="mb-6 flex items-start gap-3 rounded-xl border border-[#b7e6e8] bg-[#e5f8f8] p-4 text-sm leading-relaxed text-[#086b73]">
         <ShieldCheck size={24} className="shrink-0" aria-hidden="true" />
         <div>
           <p className="font-semibold">Portal aislado de revisión</p>
-          <p className="mt-1 text-slate-300">El espacio permite probar el proceso de conexión de Instagram y la automatización de mensajes y comentarios.</p>
+          <p className="mt-1 text-[#405354]">El espacio permite probar el proceso de conexión de Instagram y la automatización de mensajes y comentarios.</p>
         </div>
       </div>
       <form action={action} className="space-y-4">
@@ -36,7 +36,7 @@ export default function MetaReviewPage() {
           {!pending && <ArrowRight size={18} aria-hidden="true" />}
         </button>
       </form>
-      <p className="mt-5 text-xs leading-relaxed text-slate-400">Si recargaste esta página, abrí nuevamente el enlace completo de la invitación. El enlace tiene vencimiento y puede ser revocado.</p>
+      <p className="mt-5 text-xs leading-relaxed text-[#526264]">Si recargaste esta página, abrí nuevamente el enlace completo de la invitación. El enlace tiene vencimiento y puede ser revocado.</p>
     </FlowAuthShell>
   );
 }

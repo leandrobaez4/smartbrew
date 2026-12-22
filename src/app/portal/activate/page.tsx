@@ -26,8 +26,8 @@ export default function ActivateInvitation() {
   return (
     <FlowAuthShell title="Activá tu acceso" description="Creá tu cuenta de SmartBrew Flow para empezar a automatizar las conversaciones de tu negocio.">
       {status === 'checking' && (
-        <div role="status" className="flex items-center gap-3 rounded-xl border border-slate-700 bg-[#10131e] p-5 text-sm text-slate-300">
-          <LoaderCircle className="shrink-0 animate-spin text-indigo-300" size={22} aria-hidden="true" /> Validando invitación…
+        <div role="status" className="flex items-center gap-3 rounded-xl border border-[#b7e6e8] bg-[#e5f8f8] p-5 text-sm text-[#405354]">
+          <LoaderCircle className="shrink-0 animate-spin text-[#086b73]" size={22} aria-hidden="true" /> Validando invitación…
         </div>
       )}
       {status === 'invalid' && (
@@ -44,15 +44,15 @@ export default function ActivateInvitation() {
       )}
       {status === 'valid' && (
         <form action={action} className="space-y-5">
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-3 text-sm leading-relaxed text-emerald-200">
+          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-relaxed text-emerald-800">
             <CircleCheck className="mt-0.5 shrink-0" size={20} aria-hidden="true" /> Tu invitación es válida.
           </div>
           <input type="hidden" name="token" value={token} />
-          <label className="block text-sm font-medium text-slate-200">
+          <label className="block text-sm font-medium text-[#293b3c]">
             Nueva contraseña de SmartBrew
             <input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} className={flowInput} aria-describedby="password-hint" />
           </label>
-          <p className="text-xs leading-relaxed text-slate-400" id="password-hint">Entre 12 y 128 caracteres. Elegí una contraseña propia para Flow. Después podrás conectar Instagram.</p>
+          <p className="text-xs leading-relaxed text-[#526264]" id="password-hint">Entre 12 y 128 caracteres. Elegí una contraseña propia para Flow. Después podrás conectar Instagram.</p>
           {state.error && <p role="alert" className={flowError}>{state.error}</p>}
           <button disabled={pending} className={flowPrimaryButton}>
             {pending && <LoaderCircle className="animate-spin" size={18} aria-hidden="true" />}

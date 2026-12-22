@@ -1,3 +1,5 @@
+import './instagram/dashboard-theme.css';
+
 export const metadata = {
   title: 'SmartBrew Flow | Automatizaciones de Instagram',
   description: 'Conectá tu cuenta profesional de Instagram y administrá tus mensajes, comentarios y automatizaciones desde SmartBrew Flow.',
@@ -6,5 +8,5 @@ export const metadata = {
 };
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-[#10131e] font-sans text-slate-100 [color-scheme:dark]">{children}</div>;
+  return <div className="flow-portal min-h-screen bg-[#f4f3e8] font-sans text-[#070b0c] [color-scheme:light]">{children}</div>;
 }

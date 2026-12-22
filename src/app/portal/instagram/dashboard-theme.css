@@ -1,38 +1,62 @@
-/* Dashboard-only palette. Auth and the institutional website keep their own layout. */
+/* Preserve portal link utilities alongside the storefront’s base anchor rule. */
+.flow-portal a { color: revert-layer; }
+
+/* SmartBrew brand colors adapted to the light dashboard. */
 .flow-dashboard {
   color-scheme: light;
-  color: #20253a;
-  background: #f7f8fc;
-  --flow-ink: #20253a;
-  --flow-muted: #566078;
-  --flow-line: #e0e5ef;
-  --flow-primary: #5845cd;
-  --flow-soft: #efedff;
+  color: var(--flow-ink);
+  background: var(--flow-background);
+  --flow-ink: #182527;
+  --flow-muted: #526467;
+  --flow-line: #dce5e4;
+  --flow-background: #f6f8f7;
+  --flow-neutral: #eef3f2;
+  --flow-primary: #086b73;
+  --flow-primary-hover: #07565e;
+  --flow-soft: #e5f8f8;
+  --flow-accent: var(--cyan, #19e3ec);
+  --flow-accent-line: #b7e6e8;
+  --flow-copper-ink: #875320;
+  --flow-copper-soft: #f9eee1;
+  --flow-cream: var(--cream, #f4f3e8);
+
+  --color-indigo-50: #f0fbfc;
+  --color-indigo-100: var(--flow-soft);
+  --color-indigo-200: var(--flow-accent-line);
+  --color-indigo-300: #83d1d6;
+  --color-indigo-400: #279ca4;
+  --color-indigo-500: #07818a;
+  --color-indigo-600: var(--flow-primary);
+  --color-indigo-950: #103d41;
 }
-.flow-dashboard [class*="bg-[#10111b]"], .flow-dashboard [class*="bg-[#10131e]"], .flow-dashboard [class*="bg-[#10121d]"], .flow-dashboard [class*="bg-[#11131f]"], .flow-dashboard [class*="bg-[#11131e]"], .flow-dashboard [class*="bg-[#121420]"], .flow-dashboard [class*="bg-[#131522]"], .flow-dashboard [class*="bg-[#111420]"], .flow-dashboard [class*="bg-[#141622]"], .flow-dashboard [class*="bg-[#151724]"], .flow-dashboard [class*="bg-[#161827]"], .flow-dashboard [class*="bg-slate-950"] { background-color: #f7f8fc; }
+.flow-dashboard [class*="bg-[#10111b]"], .flow-dashboard [class*="bg-[#10131e]"], .flow-dashboard [class*="bg-[#10121d]"], .flow-dashboard [class*="bg-[#11131f]"], .flow-dashboard [class*="bg-[#11131e]"], .flow-dashboard [class*="bg-[#121420]"], .flow-dashboard [class*="bg-[#131522]"], .flow-dashboard [class*="bg-[#111420]"], .flow-dashboard [class*="bg-[#141622]"], .flow-dashboard [class*="bg-[#151724]"], .flow-dashboard [class*="bg-[#161827]"], .flow-dashboard [class*="bg-slate-950"] { background-color: var(--flow-background); }
 .flow-dashboard [class*="bg-[#141521]"], .flow-dashboard [class*="bg-[#171925]"], .flow-dashboard [class*="bg-[#191b2a]"], .flow-dashboard [class*="bg-[#1b1d2a]"], .flow-dashboard [class*="bg-[#1a1d2c]"], .flow-dashboard [class*="bg-[#222536]"], .flow-dashboard [class*="bg-[#25283a]"], .flow-dashboard [class*="bg-slate-900"] { background-color: #fff; }
-.flow-dashboard [class*="bg-slate-800"], .flow-dashboard [class*="bg-indigo-950"], .flow-dashboard [class*="bg-[#1d2038]"] { background-color: #efedff; }
-.flow-dashboard [class*="bg-white/"] { background-color: #f2f4f9; }
-.flow-dashboard [class*="bg-black/"] { background-color: #eef1f5; }
+.flow-dashboard [class*="bg-slate-800"], .flow-dashboard [class*="bg-indigo-950"], .flow-dashboard [class*="bg-[#1d2038]"] { background-color: var(--flow-soft); }
+.flow-dashboard [class*="bg-white/"] { background-color: var(--flow-neutral); }
+.flow-dashboard [class*="bg-black/"] { background-color: var(--flow-neutral); }
 .flow-dashboard [class*="border-white/"], .flow-dashboard [class*="border-slate-700"] { border-color: var(--flow-line); }
 .flow-dashboard [class*="divide-white/"] > :not(:last-child) { border-color: var(--flow-line); }
 .flow-dashboard :is(.text-white,.text-slate-100,.text-slate-200) { color: var(--flow-ink); }
 .flow-dashboard :is(.text-slate-300,.text-slate-400,.text-slate-500) { color: var(--flow-muted); }
-.flow-dashboard :is(.text-indigo-50,.text-indigo-100,.text-indigo-200,.text-indigo-300,.text-indigo-400) { color: #5845cd; }
+.flow-dashboard :is(.text-indigo-50,.text-indigo-100,.text-indigo-200,.text-indigo-300,.text-indigo-400) { color: var(--flow-primary); }
 .flow-dashboard :is(.text-emerald-200,.text-emerald-300,.text-emerald-400) { color: #087755; }
 .flow-dashboard :is(.text-amber-200,.text-amber-300) { color: #905913; }
 .flow-dashboard :is(.text-rose-200,.text-rose-300,.text-red-300) { color: #b83c57; }
 .flow-dashboard :is(.text-fuchsia-200,.text-fuchsia-300,.text-fuchsia-400,.text-pink-300) { color: #b34a86; }
 .flow-dashboard .text-cyan-300 { color: #087b8a; }
-.flow-dashboard [class*="placeholder:text-slate-"]::placeholder { color: #778197; }
-.flow-dashboard :is(a,button)[class*="hover:bg-white/"]:hover { background-color: #eef0f8; }
+.flow-dashboard [class*="placeholder:text-slate-"]::placeholder { color: #6b7c7d; }
+.flow-dashboard :is(a,button)[class*="hover:bg-white/"]:hover { background-color: var(--flow-neutral); }
 .flow-dashboard :is(a,button)[class*="hover:text-white"]:hover { color: var(--flow-primary); }
 .flow-dashboard :is(.bg-indigo-500,.bg-indigo-600,[class*="bg-indigo-600/90"]) { background-color: var(--flow-primary); color: white; }
 .flow-dashboard :is(.bg-indigo-500,.bg-indigo-600,[class*="bg-indigo-600/90"]) .text-white { color: white; }
-.flow-dashboard :is(.bg-indigo-500,.bg-indigo-600):hover { background-color: #4937b5; color: white; }
+.flow-dashboard :is(.bg-indigo-500,.bg-indigo-600):hover { background-color: var(--flow-primary-hover); color: white; }
 .flow-dashboard input[type="checkbox"], .flow-dashboard input[type="radio"] { accent-color: var(--flow-primary); }
-.flow-dashboard [class*="background-image:radial-gradient"] { background-image: radial-gradient(#dbe0ef 1px, transparent 1px); }
-.flow-dashboard :focus-visible { outline-color: #7160da; }
-.flow-dashboard .flow-phone { border: 7px solid #252942; background: #fff; color: #242940; box-shadow: 0 14px 25px #2d315115; }
-.flow-dashboard .flow-phone [class*="bg-[#25283a]"] { background: #eef1f8; }
-.flow-dashboard [class*="bg-[#5845cd]"].text-white, .flow-dashboard [class*="bg-[#5845cd]"] .text-white { color: #fff; }
+.flow-dashboard [class*="background-image:radial-gradient"] { background-image: radial-gradient(#d5e1df 1px, transparent 1px); }
+.flow-dashboard :focus-visible { outline-color: var(--flow-primary); }
+.flow-dashboard .flow-phone { border: 7px solid var(--ink, #070b0c); background: #fff; color: var(--flow-ink); box-shadow: 0 14px 25px #070b0c15; }
+.flow-dashboard .flow-phone [class*="bg-[#25283a]"] { background: var(--flow-neutral); }
+.flow-dashboard [class*="bg-[var(--flow-primary)]"].text-white, .flow-dashboard [class*="bg-[var(--flow-primary)]"] .text-white { color: #fff; }
+
+.flow-dashboard .bg-indigo-400 { background-color: var(--flow-accent); color: var(--flow-ink); }
+.flow-dashboard [class*="border-indigo-400/"] { border-color: var(--flow-accent-line); }
+.flow-dashboard :is(a,button):not(.bg-indigo-500,.bg-indigo-600,[class*="bg-indigo-600/90"])[class*="hover:text-indigo-"]:hover { color: var(--flow-primary); }
