@@ -96,19 +96,21 @@ Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 ## 5. Constructor y automatizaciones de Instagram · P0/P1
 
 - [x] Lista de flujos con búsqueda, nombre, estado, última modificación, edición y duplicación como borrador.
-- [x] Galería de nueve plantillas con búsqueda y categoría (comentarios, historias, DMs, IA y captación).
+- [x] Galería de 18 plantillas propias con búsqueda, recomendaciones, filtros por objetivo, evento de Instagram y nivel de configuración (asistente o editor visual).
 - [x] Acceso directo desde Resumen a los asistentes de comentario a enlace, respuesta a historias con enlaces y respuesta general a DMs. Cada asistente incluye disparador, configuración y vista previa.
 - [x] Editor de pasos con conexiones, ramas, configuración y validación de publicación.
 - [x] Simulador interactivo local de recorrido con respuestas de prueba; efectos de IA, producto y espera simulados.
-- [x] Disparadores de DM, comentario de cualquier publicación propia o ID específico y respuesta a historias por texto, emoji o lista de palabras.
+- [x] Disparadores de DM, comentario de cualquier publicación propia o ID específico y respuesta a historias por texto o emoji. Las coincidencias inteligentes aceptan listas de palabras y frases en cualquiera de los tres disparadores.
 - [x] Selector de publicaciones recientes/reels e historias activas mediante consulta autenticada al perfil profesional; alternativa por ID manual.
 - [x] Coincidencias exacta, inteligente, contiene, palabra completa, empieza con y cualquier consulta; intención mediante IA opcional para DM.
 - [x] Lienzo arrastrable con conexiones reales, etiquetas de rama, zoom y organización automática.
-- [x] Carpetas, filtros por estado/disparador, archivado y restauración pausada.
+- [x] Carpetas, filtros por estado/disparador, ordenamiento, vista de lista o cuadrícula, archivado y restauración pausada.
 - [x] Deshacer/rehacer, historial de versiones publicadas y duplicación de una versión en un nuevo borrador.
 - [x] Vista del dispositivo persistente en el asistente y editor, con simulación de respuestas interactivas.
 - [x] Dashboard claro con navegación principal compacta, configuración agrupada y controles avanzados contextuales.
-- [ ] Plantillas avanzadas de concursos, eventos, cupones y colaboración.
+- [x] Plantillas de enlaces para eventos, cupones, colaboraciones, recursos, catálogo, derivación a WhatsApp y seguimiento dentro de la ventana de mensajería.
+- [x] Respuestas esenciales y vista de secuencias de varios pasos, con ejecuciones y esperas reales.
+- [ ] Concursos con selección de ganadores, confirmaciones externas de asistencia y comprobación de seguimiento de perfiles.
 - [x] Disparador de próxima publicación o reel propio visible mediante consulta de Instagram posterior a la activación, con enlace persistente y una campaña pendiente por cuenta.
 - [ ] Exclusiones y ajustes avanzados de prioridad; verificación de la selección de próxima publicación con la API real.
 - [ ] Pruebas reales de cada disparador, menciones, enlaces de campaña, interacciones con anuncios y Live, menús y mensajes iniciales según capacidades de Instagram.

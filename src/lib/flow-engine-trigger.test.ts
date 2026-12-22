@@ -34,3 +34,21 @@ it('does not match an unbound next-post trigger or an unrelated specific publica
   expect(matchesFlowTrigger({ ...next.graph.trigger, nextPost: false, mediaId: '5678' }, comment)).toBe(false);
   expect(matchesFlowTrigger({ ...next.graph.trigger, nextPost: false, mediaId: '1234' }, comment)).toBe(true);
 });
+
+it.each(['DM', 'COMMENT'] as const)('recognizes alternative smart keywords for %s without incidental matches', kind => {
+  const multiple = flow('multiple', { kind, mode: 'smart', keyword: 'info, precio, catálogo' });
+  const inbound = { kind, mediaId: kind === 'COMMENT' ? '1234' : null };
+  expect(matchesFlowTrigger(multiple.graph.trigger, { ...inbound, text: 'Infooooo' })).toBe(true);
+  expect(matchesFlowTrigger(multiple.graph.trigger, { ...inbound, text: 'Precio por favor' })).toBe(true);
+  expect(matchesFlowTrigger(multiple.graph.trigger, { ...inbound, text: 'catálogo' })).toBe(true);
+  expect(matchesFlowTrigger(multiple.graph.trigger, { ...inbound, text: 'No necesito info' })).toBe(false);
+  expect(matchesFlowTrigger(multiple.graph.trigger, { ...inbound, text: 'Gracias por la info' })).toBe(false);
+  expect(matchesFlowTrigger(multiple.graph.trigger, { ...inbound, text: 'Otra consulta' })).toBe(false);
+});
+
+it('prefers an exact continuation over a smart match of equal scope', () => {
+  const smart = flow('smart', { mode: 'smart', keyword: 'info, precio' });
+  const exact = flow('exact', { mode: 'exact', keyword: 'info' });
+  expect(chooseFlow([smart, exact], { ...event, mediaId: null, text: 'info' })?.name).toBe('exact');
+  expect(chooseFlow([smart, exact], { ...event, mediaId: null, text: 'info por favor' })?.name).toBe('smart');
+});

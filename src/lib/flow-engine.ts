@@ -30,7 +30,11 @@ export function matchesFlowTrigger(trigger: FlowGraph['trigger'], event: Pick<In
   if (trigger.mode === 'any') return true;
   if (trigger.mode === 'intent') return false;
   if (trigger.mode === 'emoji') return !/[\p{L}\p{N}]/u.test(event.text) && /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(event.text);
-  if (trigger.storyReply && trigger.keyword.includes(',')) return trigger.keyword.split(',').map(keyword => keyword.trim()).filter(Boolean).some(keyword => matchesFlowTrigger({ ...trigger, keyword }, event));
+  if ((trigger.storyReply || trigger.mode === 'smart') && trigger.keyword.includes(',')) {
+    const terms = trigger.keyword.split(',').map(keyword => keyword.trim()).filter(Boolean);
+    return (trigger.mode === 'smart' && !trigger.storyReply && instagramKeywordCandidates(event.text).includes(normalizeInstagramKeyword(trigger.keyword))) ||
+      terms.some(keyword => matchesFlowTrigger({ ...trigger, keyword }, event));
+  }
   const value = normalizeInstagramKeyword(event.text);
   const term = normalizeInstagramKeyword(trigger.keyword);
   switch (trigger.mode) {
@@ -74,9 +78,9 @@ export function chooseFlow<T extends { graph: FlowGraph }>(flows: T[], event: Pi
     const location = trigger.mediaId ? 6 : trigger.storyReply ? 3 : 0;
     const mode = trigger.mode === 'any' ? 0 : trigger.mode === 'intent' ? 1 : 2;
     const rank = event.kind === 'COMMENT' ? mode * 3 + (trigger.mediaId ? 1 : 0) : location + mode;
-    return { flow, rank };
+    return { flow, rank, exact: trigger.mode === 'exact' ? 1 : 0 };
   });
-  ranked.sort((a, b) => b.rank - a.rank);
+  ranked.sort((a, b) => b.rank - a.rank || b.exact - a.exact);
   return ranked[0]?.flow ?? null;
 }
 

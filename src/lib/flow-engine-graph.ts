@@ -46,6 +46,7 @@ export function validateFlowGraph(data: unknown): { graph: FlowGraph; error?: ne
   if (graph.nodes.some(node => node.type === 'message' && node.text.includes('[AGREGÁ TU ENLACE]'))) return { error: 'Reemplazá [AGREGÁ TU ENLACE] por tu enlace antes de guardar o publicar.' };
   const { trigger } = graph;
   if (!['any', 'emoji'].includes(trigger.mode) && !trigger.keyword) return { error: 'Ingresá una palabra o intención para el disparador.' };
+  if ((trigger.mode === 'smart' || (trigger.storyReply && !['any', 'emoji', 'intent'].includes(trigger.mode))) && !trigger.keyword.split(',').some(term => term.trim())) return { error: 'Ingresá al menos una palabra o frase.' };
   if (trigger.kind === 'DM' && (trigger.publicReply || (trigger.mediaId && !trigger.storyReply))) return { error: 'Una respuesta pública requiere comentario. El ID de historia requiere activar el disparador de historias.' };
   if (trigger.mode === 'emoji' && !trigger.storyReply) return { error: 'Las reacciones con emoji requieren un disparador de historias.' };
   if (trigger.kind === 'COMMENT' && trigger.storyReply) return { error: 'La respuesta a historias requiere mensajes directos.' };

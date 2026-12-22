@@ -7,6 +7,7 @@ import { WorkspaceSettings, WorkspaceSwitcher } from './workspace-panel';
 import { InboxPanel } from './inbox-panel';
 import { ContactsPanel } from './contacts-panel';
 import { FlowPanel } from './flows-panel';
+import { FlowSectionNav, FlowSequences, FlowStarters } from './flow-starters';
 import { KnowledgePanel, CatalogPanel } from './knowledge-panel';
 import { FlowAnalytics } from './flow-analytics';
 import { IntegrationsPanel } from './integrations-panel';
@@ -34,7 +35,7 @@ const messages: Record<string, string> = {
 };
 const subtitles: Record<DashboardView, string> = {
   overview: 'Gestioná tus conversaciones y seguí el rendimiento de tus automatizaciones de Instagram.',
-  flows: 'Diseñá conversaciones con varios pasos, condiciones y plantillas.',
+  flows: 'Creá respuestas, organizá tus flujos y seguí tus conversaciones automáticas.',
   inbox: 'Atendé conversaciones y retomá el control de los mensajes.',
   contacts: 'Organizá los contactos de Instagram, sus etiquetas y datos.',
   knowledge: 'Configurá respuestas aprobadas y el reconocimiento de intención.',
@@ -48,13 +49,13 @@ const subtitles: Record<DashboardView, string> = {
   review: 'Verificá el permiso de publicación con tu acceso de revisión.',
 };
 
-export default async function InstagramPage({ searchParams }: { searchParams: Promise<{ status?: string; view?: string; filter?: string; contact?: string; page?: string; q?: string; threadPage?: string; flow?: string; duplicate?: string; period?: string; template?: string; category?: string; advanced?: string; folder?: string; state?: string; trigger?: string; segment?: string }> }) {
+export default async function InstagramPage({ searchParams }: { searchParams: Promise<{ status?: string; view?: string; filter?: string; contact?: string; page?: string; q?: string; threadPage?: string; flow?: string; duplicate?: string; period?: string; template?: string; category?: string; advanced?: string; folder?: string; state?: string; trigger?: string; segment?: string; section?: string; sort?: string; direction?: string; layout?: string }> }) {
   const context = await requireFlowWorkspace();
   const { session, review, isOwner, canManage } = context;
   const allowedViews: DashboardView[] = review ? ['overview', 'automations', 'activity', 'settings', 'review'] : ['overview', 'inbox', 'contacts', 'analytics', 'team', ...(canManage ? ['flows', 'knowledge', 'catalog', 'integrations'] as const : []), ...(isOwner ? ['automations', 'activity', 'settings'] as const : [])];
   const now = new Date();
   const since = new Date(now.getTime() - 30 * 86400_000);
-  const [{ status, view: requestedView, filter, contact, page, q, threadPage, flow, duplicate, period, template, category, advanced, folder, state, trigger, segment }, attempt, connection, workspaces] = await Promise.all([
+  const [{ status, view: requestedView, filter, contact, page, q, threadPage, flow, duplicate, period, template, category, advanced, folder, state, trigger, segment, section, sort, direction, layout }, attempt, connection, workspaces] = await Promise.all([
     searchParams,
     review ? portalDb.reviewPublication.findUnique({ where: { memberId: session.memberId } }) : null,
     portalDb.instagramConnection.findUnique({ where: { memberId: context.ownerId }, select: {
@@ -91,7 +92,7 @@ export default async function InstagramPage({ searchParams }: { searchParams: Pr
   const knowledgeEntries = connection && view === 'knowledge' ? await portalDb.flowKnowledgeEntry.findMany({ where: { connectionId: connection.id }, orderBy: { createdAt: 'desc' } }) : [];
   const products = connection && view === 'catalog' ? await portalDb.flowCatalogProduct.findMany({ where: { connectionId: connection.id }, orderBy: { name: 'asc' } }) : [];
   const needsConnection = ['knowledge', 'catalog', 'analytics'].includes(view) && !connection;
-  return <DashboardShell allowedViews={allowedViews} workspaceSwitcher={!review && <WorkspaceSwitcher context={context} workspaces={workspaces} />} view={view} review={review} email={session.member.email} username={connection?.username} connected={connected} reviewExpiresAt={session.member.reviewExpiresAt ? displayDate(session.member.reviewExpiresAt) : undefined} subtitle={view === 'flows' && flow ? '' : subtitles[view]}>
+  return <DashboardShell allowedViews={allowedViews} workspaceSwitcher={!review && <WorkspaceSwitcher context={context} workspaces={workspaces} />} view={view} review={review} email={session.member.email} username={connection?.username} connected={connected} reviewExpiresAt={session.member.reviewExpiresAt ? displayDate(session.member.reviewExpiresAt) : undefined} subtitle={view === 'flows' ? '' : subtitles[view]}>
     {statusMessage && <p role="status" className="rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-3 text-sm leading-relaxed text-indigo-100">{statusMessage}</p>}
     {!configured && <p role="alert" className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/8 p-4 text-sm text-amber-200"><CircleAlert className="size-5 shrink-0" />Conexión no disponible. Falta configuración del servidor.</p>}
     {view === 'overview' && <Overview connection={clientConnection} now={now} groups={groups} review={review} isOwner={isOwner} canManage={canManage} email={session.member.email} />}
@@ -101,7 +102,8 @@ export default async function InstagramPage({ searchParams }: { searchParams: Pr
     {view === 'team' && <WorkspaceSettings context={context} />}
     {view === 'inbox' && <InboxPanel connectionId={connection?.id ?? null} contactId={contact} page={page} query={q} filter={filter} threadPage={threadPage} segment={typeof segment === 'string' ? segment : undefined} />}
     {view === 'contacts' && <ContactsPanel connectionId={connection?.id ?? null} contactId={contact} page={page} query={q} filter={filter} segment={typeof segment === 'string' ? segment : undefined} />}
-    {view === 'flows' && <FlowPanel connectionId={connection?.id ?? null} workspaceId={context.workspaceId} canManage={canManage} flowId={typeof flow === 'string' ? flow : undefined} duplicateId={typeof duplicate === 'string' ? duplicate : undefined} query={typeof q === 'string' ? q : undefined} template={typeof template === 'string' ? template : undefined} category={typeof category === 'string' ? category : undefined} advanced={typeof advanced === 'string' ? advanced : undefined} folder={typeof folder === 'string' ? folder : undefined} state={typeof state === 'string' ? state : undefined} trigger={typeof trigger === 'string' ? trigger : undefined} />}
+    {view === 'flows' && <>{!flow && category === undefined && <FlowSectionNav section={section}/>}
+      {!flow && category === undefined && section === 'basics' ? <FlowStarters connectionId={connection?.id ?? null}/> : !flow && category === undefined && section === 'sequences' ? <FlowSequences connectionId={connection?.id ?? null}/> : <FlowPanel connectionId={connection?.id ?? null} workspaceId={context.workspaceId} canManage={canManage} isOwner={isOwner} sort={typeof sort === 'string' ? sort : undefined} direction={typeof direction === 'string' ? direction : undefined} layout={typeof layout === 'string' ? layout : undefined} flowId={typeof flow === 'string' ? flow : undefined} duplicateId={typeof duplicate === 'string' ? duplicate : undefined} query={typeof q === 'string' ? q : undefined} template={typeof template === 'string' ? template : undefined} category={typeof category === 'string' ? category : undefined} advanced={typeof advanced === 'string' ? advanced : undefined} folder={typeof folder === 'string' ? folder : undefined} state={typeof state === 'string' ? state : undefined} trigger={typeof trigger === 'string' ? trigger : undefined} />}</>}
     {view === 'knowledge' && connectedScope && <KnowledgePanel scope={connectedScope} entries={knowledgeEntries} enabled={Boolean(connection?.flowAiSettings?.enabled)} configured={Boolean(process.env.OPENAI_API_KEY)} />}
     {view === 'catalog' && connectedScope && <CatalogPanel scope={connectedScope} products={products} />}
     {view === 'analytics' && connection && <FlowAnalytics now={now} connectionId={connection.id} authorizedAt={connection.authorizedAt} period={period} canExport={['OWNER', 'ADMIN'].includes(context.role)} />}

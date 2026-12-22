@@ -10,6 +10,11 @@ describe('published flow graphs', () => {
     expect(validateFlowGraph({ ...graph, nodes: [{ id: 'welcome', type: 'message', text: 'hola', next: 'welcome' }] }).error).toBeTruthy();
     expect(validateFlowGraph({ ...graph, nodes: [...graph.nodes, { id: 'lost', type: 'handoff' }] }).error).toBeTruthy();
   });
+  it('requires at least one non-empty keyword in a smart list', () => {
+    const graph = newFlowGraph();
+    expect(validateFlowGraph({ ...graph, trigger: { ...graph.trigger, keyword: ' , , ' } }).error).toBeTruthy();
+    expect(validateFlowGraph({ ...graph, trigger: { ...graph.trigger, keyword: 'info, precio' } }).graph).toBeTruthy();
+  });
   it('rejects comment sequences without verified DM interaction', () => {
     expect(validateFlowGraph({ ...flowTemplates[1].graph, trigger: newFlowGraph('COMMENT').trigger }).error).toBeTruthy();
     expect(validateFlowGraph({ ...newFlowGraph('COMMENT'), nodes: [{ id: 'welcome', type: 'product', next: null }] }).graph).toBeTruthy();

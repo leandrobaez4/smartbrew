@@ -24,14 +24,14 @@ Fuentes: [Constructor de Manychat](https://help.manychat.com/en/articles/1774198
 | Área | Capacidad observada o documentada en Manychat | Estado en Flow | Trabajo pendiente / alcance |
 |---|---|---|---|
 | Inicio | Estado de canales, acceso a plantillas, próximos pasos, métricas e Insights | Implementado | Navegación principal compacta y configuración agrupada, tema claro con identidad Flow. Series históricas y estimación validada de tiempo ahorrado pendientes |
-| Plantillas | Galería por objetivo y disparador | Implementado | Más plantillas especializadas, instalables y compartibles entre negocios |
-| Asistentes | Comentario→DM, historia→DM, respuesta general | Implementado | Asistente de cuatro pasos y vista de teléfono. Edición posterior en el mismo asistente, tarjetas con imágenes y métricas por etapa pendientes |
+| Plantillas | Galería por objetivo y disparador | Implementado | 18 plantillas propias, categorías por objetivos y origen, búsqueda y acceso antes de conectar Instagram. Intercambio entre negocios pendiente |
+| Asistentes | Comentario→DM, historia→DM, respuesta general | Implementado | Ocho asistentes guiados, pasos contextuales y vista del dispositivo por origen. Edición posterior en el mismo asistente y métricas por etapa pendientes |
 | Comentarios | Publicación específica, cualquiera o próxima | Implementado | Próxima publicación se vincula con la primera propia visible y posterior a la activación; requiere consulta completa, elegibilidad y prueba con Instagram real |
-| Comentarios | Filtro por palabras, coincidencias y respuesta pública | Parcial | Variantes rotativas, exclusiones y ajustes de prioridad por flujo |
+| Comentarios | Filtro por palabras, coincidencias y respuesta pública | Parcial | Listas de palabras alternativas con coincidencia inteligente. Variantes rotativas, exclusiones y ajustes de prioridad por flujo pendientes |
 | Comentarios | Primer DM y aceptación de conversación | Parcial | Flow ofrece respuesta textual específica que activa un segundo flujo; botón nativo de aceptación en mensaje privado de comentario pendiente de verificar su contrato en Meta |
 | Historias | Cualquier historia o una activa, palabras y reacciones | Implementado | Validación de entrega real y eventos especiales de mención |
 | Conversación | Captación voluntaria de email, link principal y seguimiento | Implementado | Seguimiento condicionado a que un destinatario no haya abierto un enlace; las aperturas actuales son agregadas |
-| DMs | Respuesta predeterminada, palabra exacta/inteligente/contiene/completa/inicio, intención IA | Implementado | Varios disparadores en un mismo flujo y prioridad avanzada |
+| DMs | Respuesta predeterminada, palabra exacta/inteligente/contiene/completa/inicio, intención IA | Implementado | Lista de palabras alternativas en coincidencia inteligente; varios orígenes en un mismo flujo y prioridad avanzada pendientes |
 | DMs | Saludo a nuevos seguidores | Pendiente | La cuenta SmartBrew en Manychat muestra indisponibilidad. La función beta depende de elegibilidad y conexión de Meta |
 | DMs | Iniciadores de conversación, menú persistente, mención de historia, identificación de anuncios y enlaces de referencia | Pendiente | Configuración del canal, webhooks y prueba de la interacción real |
 | DMs | Aceptación y cancelación de automatizaciones por palabras del sistema | Implementado | La aceptación reanuda elegibilidad de automatización; el consentimiento para campañas en otros canales se deberá gestionar independientemente |
@@ -43,7 +43,7 @@ Fuentes: [Constructor de Manychat](https://help.manychat.com/en/articles/1774198
 | Datos | Captura de respuesta, email/teléfono y campos personalizados | Implementado | Tipos de campo, catálogo global de definiciones y validaciones configurables |
 | Lógica | Condición por respuesta/etiqueta/campo, añadir/quitar etiqueta, cierre y atención humana | Implementado | Grupos de condiciones AND/OR, actualización arbitraria de datos, asignación como nodo, acción externa y evento global |
 | Lógica | Aleatorizador de rutas | Implementado | Distribución ponderada entre 2 a 5 rutas, con agrupación estable por contacto opcional |
-| Lógica | Pausa inteligente, secuencia | Parcial | Demora relativa QStash dentro de ventana elegible. Quedan secuencias con suscripciones independientes, calendario y zonas horarias |
+| Lógica | Pausa inteligente, secuencia | Parcial | Vista de secuencias existentes con varios pasos y ejecuciones en espera. Demora relativa QStash dentro de ventana elegible. Quedan suscripciones independientes, calendario y zonas horarias |
 | Lógica | Iniciar otra automatización y reglas globales | Pendiente | Subflujos sin ciclos y reglas por cambios de campos/etiquetas/fecha |
 | CRM | Ficha, búsqueda, etiquetas/campos, notas, exportación y borrado | Implementado | Perfil de Instagram enriquecido solo cuando API autoriza y datos públicos de identidad disponibles |
 | CRM | Segmentos guardados | Implementado | Filtros AND por etiquetas, campos, estado, pausa, lectura, asignación y actividad. Quedan OR, condiciones anidadas y definición de campos tipados |

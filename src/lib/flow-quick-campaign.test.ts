@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest';
 import { buildQuickCampaign, type QuickCampaign } from './flow-quick-campaign';
 const base: QuickCampaign = { template: 'comment-links', title: 'Campaña', mediaId: null, matching: 'smart', keyword: 'info', text: 'Mirá la oferta.', publicReply: '', links: [{ title: 'Ver oferta', url: 'https://example.test' }], opening: null, capture: null, followUp: null };
+it('supports text-only replies for comments and stories and rejects blank keyword lists', () => {
+  const comment = buildQuickCampaign({ ...base, links: [], keyword: 'info, precio' });
+  expect(comment.drafts?.[0].graph.nodes).toEqual([{ id: 'response', type: 'message', text: base.text, next: null }]);
+  const story = buildQuickCampaign({ ...base, template: 'story-links', links: [] });
+  expect(story.drafts?.[0].graph.nodes[0]).toMatchObject({ type: 'message', text: base.text });
+  expect(buildQuickCampaign({ ...base, keyword: ', ,', links: [] }).error).toBeTruthy();
+});
 it('restricts comment reply to one message; optional sequence starts only on an inbound DM', () => {
   expect(buildQuickCampaign(base).drafts?.[0].graph.nodes).toHaveLength(1);
   expect(buildQuickCampaign({ ...base, capture: { prompt: '¿Querés compartir tu email?' } }).error).toBeTruthy();

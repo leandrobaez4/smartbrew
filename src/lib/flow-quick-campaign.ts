@@ -42,7 +42,7 @@ export function buildQuickCampaign(input: unknown): { drafts: QuickCampaignDraft
   const config = parsed.data;
   const comment = config.template === 'comment-links';
   const story = config.template === 'story-links';
-  if ((config.template !== 'default-dm' && !config.links.length) || (config.matching === 'smart' && !config.keyword) || (config.matching === 'emoji' && !story) || (config.template === 'default-dm' && config.mediaId) || (config.nextPost && (!comment || config.mediaId)) || (!comment && config.opening) || (comment && !config.opening && (config.capture || config.followUp))) return { error: 'Revisá el disparador y las opciones de la secuencia.' };
+  if ((config.matching === 'smart' && !config.keyword.split(',').some(term => term.trim())) || (config.matching === 'emoji' && !story) || (config.template === 'default-dm' && config.mediaId) || (config.nextPost && (!comment || config.mediaId)) || (!comment && config.opening) || (comment && !config.opening && (config.capture || config.followUp))) return { error: 'Revisá el disparador y las opciones de la secuencia.' };
   const trigger: FlowGraph['trigger'] = { ...newFlowGraph(comment ? 'COMMENT' : 'DM').trigger, mode: config.matching, keyword: config.matching === 'smart' ? config.keyword : '', mediaId: config.mediaId, nextPost: config.nextPost, storyReply: story, publicReply: comment ? config.publicReply || null : null };
   let drafts: QuickCampaignDraft[];
   if (comment && config.opening) {
