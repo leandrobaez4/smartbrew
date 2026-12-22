@@ -39,3 +39,11 @@ it('routes only the configured account to the original bot and every other accou
   expect(mocks.ingest).toHaveBeenCalledTimes(1);
   expect(mocks.ingest).toHaveBeenCalledWith(expect.objectContaining({ accountId: '200' }));
 });
+
+it('routes signed live comments to tenant intake without dispatching reserved SmartBrew live events', async () => {
+  const live = { field: 'live_comments', value: { comment_id: '301', from: { id: '400' }, media: { id: '500' }, text: 'info' } };
+  const payload = JSON.stringify({ object: 'instagram', entry: [{ id: '100', time: Date.now(), changes: [live] }, { id: '200', time: Date.now(), changes: [live] }] });
+  expect((await POST(request(payload))).status).toBe(200);
+  expect(mocks.legacy).not.toHaveBeenCalled();
+  expect(mocks.ingest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'LIVE_COMMENT', accountId: '200', externalId: '301' }));
+});
