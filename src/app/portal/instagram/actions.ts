@@ -16,13 +16,14 @@ async function beginInstagramAuthorization(reviewPublishing: boolean, form: Form
   if (reviewPublishing && (!session.member.reviewExpiresAt || !session.member.reviewTokenHash)) {
     redirect('/portal/instagram?status=configuration');
   }
+  const authorizationReturn = unified ? '/portal/instagram?view=flows&flow=followers&status=' : '/portal/instagram?status=';
   const state = unified ? `ul-${randomSecret()}` : randomSecret();
   let url: string;
   try {
     const origin = instagramPortalOriginForHost((await headers()).get('host'));
     if (!origin) throw new Error('Invalid portal origin');
     url = unified ? unifiedAuthorizationUrl(state, origin) : authorizationUrl(state, reviewPublishing, origin);
-  } catch { redirect('/portal/instagram?status=configuration'); }
+  } catch { redirect(`${authorizationReturn}configuration`); }
   const started = await portalDb.$transaction(async tx => {
     const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, ownsFlowWorkspace: true, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { loginAttempts: { increment: 0 } } });
     if (!active.count) return false;
@@ -34,7 +35,7 @@ async function beginInstagramAuthorization(reviewPublishing: boolean, form: Form
     if (!unified && current && updated.count) await tx.instagramConnection.update({ where: { id: current.id }, data: { automationEnabled: false } });
     return Boolean(updated.count);
   });
-  if (!started) redirect('/portal/instagram?status=authorization_changed');
+  if (!started) redirect(`${authorizationReturn}authorization_changed`);
   redirect(url);
 }
 

@@ -68,7 +68,7 @@ it('requires explicit current connection confirmation to reauthorize and pause',
 
 it('starts Unified Login for a confirmed owner without pausing an existing connection', async () => {
   mocks.connection.mockResolvedValue({ id: 'connection', updatedAt: version, loginType: 'INSTAGRAM' });
-  await expect(connectInstagramUnified(new FormData())).rejects.toThrow('status=authorization_changed');
+  await expect(connectInstagramUnified(new FormData())).rejects.toThrow('redirect:/portal/instagram?view=flows&flow=followers&status=authorization_changed');
   expect(mocks.session).not.toHaveBeenCalled();
   await expect(connectInstagramUnified(authorizedForm())).rejects.toThrow('https://www.facebook.com/dialog/oauth');
   expect(mocks.unifiedUrl).toHaveBeenCalledWith('ul-test-state', 'https://www.smartbrew.tech');

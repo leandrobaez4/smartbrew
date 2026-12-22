@@ -14,13 +14,13 @@ class AccountMismatch extends Error {}
 export async function GET(request: NextRequest) {
   const origin = instagramPortalOriginForHost(request.headers.get('host') ?? request.nextUrl.host);
   if (!origin) return new NextResponse('Invalid portal origin', { status: 400 });
-  try { instagramUnifiedConfig(origin); } catch { return new NextResponse('Instagram Unified Login is not configured', { status: 503 }); }
   const back = (status: string) => {
-    const response = NextResponse.redirect(`${origin}/portal/instagram?view=settings&status=${status}`);
+    const response = NextResponse.redirect(`${origin}/portal/instagram?view=flows&flow=followers&status=${status}`);
     response.headers.set('Cache-Control', 'no-store');
     response.headers.set('Referrer-Policy', 'no-referrer');
     return response;
   };
+  try { instagramUnifiedConfig(origin); } catch { return back('configuration'); }
 
   const state = request.nextUrl.searchParams.get('state') ?? '';
   const session = await portalSession();

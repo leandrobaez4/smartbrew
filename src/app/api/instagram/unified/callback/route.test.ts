@@ -29,7 +29,7 @@ beforeEach(() => {
 
 it('consumes the prefixed state, verifies and subscribes before writing a paused Unified connection', async () => {
   const response = await GET(request());
-  expect(response.headers.get('location')).toContain('status=unified_connected');
+  expect(response.headers.get('location')).toBe('https://flow.smartbrew.tech/portal/instagram?view=flows&flow=followers&status=unified_connected');
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   expect(m.consume).toHaveBeenCalledWith({ where: { tokenHash: 'session', memberId: 'owner', oauthStateHash: `hash:${state}`, oauthExpiresAt: { gt: expect.any(Date) }, expiresAt: { gt: expect.any(Date) } }, data: { oauthStateHash: 'hash:ul-pending-pending' } });
