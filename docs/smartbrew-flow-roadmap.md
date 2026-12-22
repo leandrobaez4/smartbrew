@@ -4,7 +4,7 @@
 
 Construir una plataforma propia de automatización de conversaciones para negocios y creadores, empezando por Instagram. El producto tendrá un sitio institucional en [flow.smartbrew.tech](https://flow.smartbrew.tech), un dashboard de clientes y un motor de flujos con CRM, atención humana e inteligencia artificial. La experiencia funcional de Manychat sirve como referencia para priorizar capacidades.
 
-El desarrollo se organiza por etapas. El sitio institucional es la tarea en curso. La aprobación de Meta avanza en paralelo con el producto. El modelo de negocio, los precios y las modalidades de contratación se definirán en una etapa posterior.
+El desarrollo se organiza por etapas. El sitio institucional está publicado; los espacios de trabajo, contactos e Inbox son el siguiente bloque de desarrollo. La aprobación de Meta avanza en paralelo con el producto. El modelo de negocio, los precios y las modalidades de contratación se definirán en una etapa posterior.
 
 ## Cómo seguir el checklist
 
@@ -34,7 +34,7 @@ Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 - [ ] Validar el recorrido íntegro de cada cliente con cuentas profesionales reales: invitación, OAuth, recepción, respuesta automática, respuesta manual, renovación, revocación y eliminación.
 - [ ] Confirmar el acceso avanzado y la elegibilidad comercial de terceros en Meta (etapa 2).
 
-## 1. Sitio institucional y entrada al producto · P0 · Implementado, verificación de producción pendiente
+## 1. Sitio institucional y entrada al producto · P0 · Completado
 
 - [x] Implementar la portada institucional en la raíz de `https://flow.smartbrew.tech/`, con identidad visual propia coherente con el dashboard.
 - [x] Comunicar el beneficio, el funcionamiento de comentario a DM y las automatizaciones de mensajes privados con ejemplos claros.
@@ -42,21 +42,22 @@ Estado inicial confirmado sobre el commit `e40c0a1`, publicado en Vercel.
 - [x] Mantener la activación por invitación, el acceso de clientes y el acceso temporal del revisor desde sus rutas existentes.
 - [x] Definir metadatos propios del sitio público y evitar indexación del dashboard y el acceso privado.
 - [x] Verificar diseño adaptable y navegación en escritorio y móvil (390 px), y el formulario de invitación en un entorno local aislado.
-- [ ] Validar el subdominio, sus rutas, las llamadas a la acción y la experiencia real de producción tras el despliegue.
+- [x] Validar el subdominio, la portada, el acceso al login y el regreso al sitio en producción. Vercel confirmó el despliegue `2fa8c07`; seis pruebas de routing cubren el host de Flow, el dominio principal y las rutas de acceso y callback.
 
 **Criterio de aceptación.** Una persona sin sesión entiende qué ofrece Flow desde la portada, un cliente existente accede al dashboard y un cliente invitado activa su cuenta. Las rutas OAuth funcionan desde el mismo dominio en el que se inició la sesión.
 
 ## 2. Revisión y habilitación de Meta · P0 · En paralelo
 
-- [ ] Verificar en el panel de Meta el estado actual de cada permiso: `instagram_business_basic`, `instagram_business_manage_messages` e `instagram_business_manage_comments`.
-- [ ] Comprobar la verificación empresarial y los requisitos de acceso de proveedor tecnológico que correspondan a SmartBrew.
+- [x] Verificar en el panel de Meta el estado actual de cada permiso: los tres (`instagram_business_basic`, `instagram_business_manage_messages`, `instagram_business_manage_comments`) figuran rechazados en la revisión anterior. Existe una solicitud sin enviar con Basic, Messages y Content Publish; falta incluir Comments para este caso de uso.
+- [x] Comprobar la verificación empresarial: el panel muestra SmartBrew como negocio verificado.
+- [ ] Confirmar los requisitos y estado de acceso de proveedor tecnológico que correspondan a SmartBrew.
 - [ ] Confirmar que las URLs de redirección, webhooks de mensajes/comentarios, desautorización y eliminación de datos siguen configuradas y operativas.
 - [ ] Crear dos accesos de prueba independientes; conectar dos cuentas profesionales distintas con los roles de prueba correspondientes y configurar respuestas diferentes.
 - [ ] Demostrar en ambas cuentas los DMs automáticos, las respuestas privadas a comentarios, las respuestas públicas (si se habilitan) y una respuesta manual desde Flow.
 - [ ] Probar errores de escritura, solicitudes negativas, pausa, duplicados, mensajes anulados, revocación, caducidad de token y eliminación de datos; verificar aislamiento entre clientes.
-- [ ] Preparar evidencias reales de las funciones solicitadas y el video de revisión con subtítulos en inglés.
+- [ ] Preparar evidencias reales de las funciones solicitadas y el video de revisión siguiendo la guía de grabación de Meta. La devolución anterior cuestionó la necesidad de Basic; para Messages y Comments, indicó que la grabación no mostraba el caso completo. En Messages pidió mostrar cuenta seleccionada, envío manual desde la interfaz y el mismo mensaje recibido en Instagram. Mostrar también OAuth, creación de regla y comentario→DM en el cliente nativo.
 - [ ] Generar un enlace exclusivo para el revisor, verificar su acceso y documentar los pasos de prueba.
-- [ ] Completar las declaraciones sobre tratamiento de datos y enviar a revisión los permisos necesarios para automatizar Instagram.
+- [ ] Ajustar el borrador de revisión al alcance de automatización (Basic, Messages, Comments), completar las declaraciones sobre tratamiento de datos y enviar cuando estén verificadas todas las evidencias.
 - [ ] Comprobar la aprobación de los permisos y probar la conexión de una cuenta real sin rol de prueba en la app.
 
 **Criterio de aceptación.** Dos negocios independientes pueden automatizar su cuenta con los permisos habilitados para terceros. La aprobación se registra por permiso y se comprueba con una cuenta externa.
