@@ -31,6 +31,14 @@ it('validates a Meta signed_request with HMAC-SHA256 before trusting the user ID
   });
 });
 
+it('isolates the Meta app and Instagram Login signing secrets', () => {
+  vi.stubEnv('INSTAGRAM_UNIFIED_APP_SECRET', 'meta-secret');
+  const value = signedRequest({}, 'meta-secret');
+  expect(parseInstagramSignedRequest(value, 'UNIFIED').subjectId).toBe('17841400000000000');
+  expect(() => parseInstagramSignedRequest(value)).toThrow(InstagramSignedRequestError);
+  expect(() => parseInstagramSignedRequest(signedRequest(), 'UNIFIED')).toThrow(InstagramSignedRequestError);
+});
+
 it.each([
   'malformed',
   signedRequest({ algorithm: 'HMAC-SHA1' }),

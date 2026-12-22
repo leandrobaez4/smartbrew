@@ -23,9 +23,9 @@ export async function saveQuickCampaign(form: FormData): Promise<{ ok: boolean; 
   try {
     const result = await portalDb.$transaction(async tx => {
       if (!await authorizeFlowWorkspace(tx, context, FLOW_WORKSPACE_MANAGERS)) throw Error('access');
-      const connection = await tx.instagramConnection.findFirst({ where: { id: connectionId, memberId: context.ownerId }, select: { id: true, grantedScopes: true } });
+      const connection = await tx.instagramConnection.findFirst({ where: { id: connectionId, memberId: context.ownerId }, select: { id: true, grantedScopes: true, loginType: true } });
       if (!connection) throw Error('changed');
-      if (operation === 'publish' && drafts.some(draft => draft.graph.trigger.kind === 'LIVE_COMMENT') && !hasAutomationScopes(connection.grantedScopes)) throw Error('live_scopes');
+      if (operation === 'publish' && drafts.some(draft => draft.graph.trigger.kind === 'LIVE_COMMENT') && !hasAutomationScopes(connection.grantedScopes, connection.loginType)) throw Error('live_scopes');
       if (await tx.flowAutomation.count({ where: { connectionId, archivedAt: null } }) + drafts.length > 50) throw Error('limit');
       if (operation === 'publish' && drafts.some(draft => draft.graph.trigger.nextPost) && await hasPendingNextPost(tx, connectionId)) throw Error('next_post');
       let folderId: string | undefined;

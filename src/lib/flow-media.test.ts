@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-vi.mock('./instagram-login', () => ({ instagramLoginConfig: () => ({ version: 'v21.0' }) }));
+vi.mock('./instagram-login', () => ({ instagramGraphRoot: (loginType?: string) => loginType === 'UNIFIED' ? 'https://graph.facebook.com/v27.0' : 'https://graph.instagram.com/v21.0' }));
 import { listFlowMedia } from './flow-media';
 const fetchMock = vi.fn();
 beforeEach(() => { vi.resetAllMocks(); vi.stubGlobal('fetch', fetchMock); });
@@ -56,4 +56,11 @@ it('returns only validated image or video thumbnail URLs on known Meta CDN hosts
 it('reports expired/unauthorized credentials without passing through provider text', async () => {
   fetchMock.mockResolvedValue(Response.json({ error: { code: 190, message: 'secret-token' } }, { status: 400 }));
   await expect(listFlowMedia('token', '456', 'posts')).rejects.toMatchObject({ status: 403, message: 'Instagram media unavailable' });
+});
+
+it('loads Unified media only from the selected Facebook Graph account with its own token', async () => {
+  fetchMock.mockResolvedValue(Response.json({ data: [{ id: '321', caption: 'Demo' }] }));
+  await expect(listFlowMedia('system-token', '456', 'stories', 'UNIFIED')).resolves.toMatchObject([{ id: '321' }]);
+  expect(String(fetchMock.mock.calls[0][0])).toContain('https://graph.facebook.com/v27.0/456/stories?');
+  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer system-token');
 });

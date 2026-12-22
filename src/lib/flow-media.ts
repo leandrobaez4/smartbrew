@@ -1,4 +1,4 @@
-import { instagramLoginConfig } from './instagram-login';
+import { instagramGraphRoot } from './instagram-login';
 
 export type FlowMediaKind = 'posts' | 'stories';
 export type FlowMediaItem = { id: string; caption: string | null; type: string | null; permalink: string | null; timestamp: string | null; thumbnailUrl?: string | null };
@@ -33,10 +33,9 @@ function thumbnail(value: unknown) {
 // The picker requests the account's own media through the appropriate edge.
 // Caption and CDN URLs are optional. Preserve usable metadata if a field is
 // unsupported by the account or Instagram Login version.
-export async function listFlowMedia(token: string, accountId: string, kind: FlowMediaKind): Promise<FlowMediaItem[]> {
+export async function listFlowMedia(token: string, accountId: string, kind: FlowMediaKind, loginType?: string): Promise<FlowMediaItem[]> {
   if (!/^\d{1,32}$/.test(accountId) || !token) throw new FlowMediaUnavailable(403);
-  const { version } = instagramLoginConfig();
-  const url = new URL(`https://graph.instagram.com/${version}/${accountId}/${kind === 'stories' ? 'stories' : 'media'}`);
+  const url = new URL(`${instagramGraphRoot(loginType)}/${accountId}/${kind === 'stories' ? 'stories' : 'media'}`);
   url.searchParams.set('limit', '30');
   const basic = 'id,media_type,permalink,timestamp';
   const fields = [`${basic},caption,media_url,thumbnail_url`, `${basic},media_url,thumbnail_url`, `${basic},caption`, basic];

@@ -22,7 +22,7 @@ export async function authorizedInboxContact(tx: Prisma.TransactionClient, conte
 }
 
 function currentWindow(contact: NonNullable<Awaited<ReturnType<typeof authorizedInboxContact>>>, now = new Date()) {
-  return contact.connection.expiresAt > now && contact.connection.webhookSubscribed && hasAutomationScopes(contact.connection.grantedScopes) &&
+  return contact.connection.expiresAt > now && contact.connection.webhookSubscribed && hasAutomationScopes(contact.connection.grantedScopes, contact.connection.loginType) &&
     contact.lastInboundAt !== null && contact.lastInboundAt >= contact.authorizationAt && instagramMessagingWindowOpen('DM', contact.lastInboundAt, now);
 }
 
@@ -55,14 +55,14 @@ export async function sendFlowInboxReply(context: FlowWorkspaceContext, input: {
   const ready = await portalDb.$transaction(async tx => {
     const contact = await authorizedInboxContact(tx, context, connectionId, contactId);
     return contact && currentWindow(contact) && contact.automationPaused && contact.authorizationAt.getTime() === claim.contact.authorizationAt.getTime() &&
-      contact.connection.encryptedToken === claim.contact.connection.encryptedToken ? contact : null;
+      contact.connection.loginType === claim.contact.connection.loginType && contact.connection.encryptedToken === claim.contact.connection.encryptedToken ? contact : null;
   });
   if (!ready) { await write('SKIPPED'); return 'UNAVAILABLE'; }
   let token: string;
   try { token = openToken(ready.connection.encryptedToken, ready.connection.memberId); }
   catch { await write('FAILED'); return 'FAILED'; }
   let metaMessageId: string;
-  try { ({ messageId: metaMessageId } = await sendInstagramMessage(token, ready.connection.instagramId, { id: ready.instagramScopedId }, text)); }
+  try { ({ messageId: metaMessageId } = await sendInstagramMessage(token, ready.connection.instagramId, { id: ready.instagramScopedId }, text, undefined, undefined, ready.connection.loginType)); }
   catch (error) {
     const status = error instanceof InstagramMessagingError && !error.uncertain ? 'FAILED' : 'UNCERTAIN';
     await write(status);

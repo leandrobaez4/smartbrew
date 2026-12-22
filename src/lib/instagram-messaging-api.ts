@@ -1,5 +1,5 @@
 import { validInstagramButtonMessage, type InstagramUrlButton } from './instagram-message-buttons';
-import { instagramLoginConfig } from './instagram-login';
+import { instagramGraphRoot } from './instagram-login';
 
 export class InstagramMessagingError extends Error {
   constructor(readonly reason: string, readonly uncertain: boolean) {
@@ -19,9 +19,9 @@ function validateText(text: string) {
   }
 }
 
-function metaUrl(path: string) {
+function metaUrl(path: string, loginType?: string) {
   try {
-    return `https://graph.instagram.com/${instagramLoginConfig().version}/${path}`;
+    return `${instagramGraphRoot(loginType)}/${path}`;
   } catch {
     throw new InstagramMessagingError('configuration', false);
   }
@@ -66,12 +66,12 @@ async function post(token: string, url: string, body: URLSearchParams | Record<s
   return data;
 }
 
-export async function subscribeInstagramAutomation(token: string, accountId: string) {
-  const response = await post(token, metaUrl(`${accountNode(accountId)}/subscribed_apps`), new URLSearchParams({ subscribed_fields: 'messages,comments,live_comments' }));
+export async function subscribeInstagramAutomation(token: string, accountId: string, loginType?: string) {
+  const response = await post(token, metaUrl(`${accountNode(accountId)}/subscribed_apps`, loginType), new URLSearchParams({ subscribed_fields: 'messages,comments,live_comments' }));
   if (response.success !== true) throw new InstagramMessagingError('subscription_not_confirmed', true);
 }
 
-export async function sendInstagramMessage(token: string, accountId: string, recipient: { id: string } | { comment_id: string }, text: string, quickReplies?: readonly string[], urlButtons?: readonly InstagramUrlButton[]) {
+export async function sendInstagramMessage(token: string, accountId: string, recipient: { id: string } | { comment_id: string }, text: string, quickReplies?: readonly string[], urlButtons?: readonly InstagramUrlButton[], loginType?: string) {
   validateText(text);
   if (quickReplies?.length && (!('id' in recipient) || quickReplies.length > 4 || quickReplies.some(label => !label.trim() || label.length > 20))) throw new InstagramMessagingError('invalid_text', false);
   if (urlButtons?.length && (!('id' in recipient) || quickReplies?.length || !validInstagramButtonMessage(text, urlButtons))) throw new InstagramMessagingError('invalid_text', false);
@@ -79,16 +79,16 @@ export async function sendInstagramMessage(token: string, accountId: string, rec
   const message = urlButtons?.length
     ? { attachment: { type: 'template', payload: { template_type: 'button', text, buttons: urlButtons.map(({ title, url }) => ({ type: 'web_url', title, url })) } } }
     : { text, ...(quickReplies?.length ? { quick_replies: quickReplies.map(title => ({ content_type: 'text', title, payload: title })) } : {}) };
-  const response = await post(token, metaUrl(`${accountNode(accountId)}/messages`), { recipient: destination, message });
+  const response = await post(token, metaUrl(`${accountNode(accountId)}/messages`, loginType), { recipient: destination, message });
   if (typeof response.message_id !== 'string' || !response.message_id || response.message_id.length > 1024) {
     throw new InstagramMessagingError('uncertain_result', true);
   }
   return { messageId: response.message_id };
 }
 
-export async function sendInstagramCommentReply(token: string, commentId: string, text: string) {
+export async function sendInstagramCommentReply(token: string, commentId: string, text: string, loginType?: string) {
   validateText(text);
-  const response = await post(token, metaUrl(`${accountNode(commentId)}/replies`), { message: text });
+  const response = await post(token, metaUrl(`${accountNode(commentId)}/replies`, loginType), { message: text });
   if (typeof response.id !== 'string' || !/^\d{1,32}$/.test(response.id)) throw new InstagramMessagingError('uncertain_result', true);
   return response.id;
 }

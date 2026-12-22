@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('./instagram-login', () => ({ instagramLoginConfig: () => ({ version: 'v24.0' }) }));
+vi.mock('./instagram-login', () => ({ instagramGraphRoot: (loginType?: string) => loginType === 'UNIFIED' ? 'https://graph.facebook.com/v27.0' : 'https://graph.instagram.com/v24.0' }));
 import { findNextFlowPost } from './flow-next-post';
 
 const base = 'https://graph.instagram.com/v24.0/1234/media';
@@ -24,4 +24,12 @@ describe('next publication lookup', () => {
     for (let i = 0; i < 4; i++) expect(await findNextFlowPost('abc', '1234', activation, until)).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(4);
   });
+});
+
+it('rejects pagination that tries to cross the selected Unified host', async () => {
+  const fetcher = vi.fn().mockResolvedValue(response([row('101', '2026-11-12T05:00:00Z')], `${base}?after=x`));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await findNextFlowPost('system-token', '1234', activation, until, 'UNIFIED')).toBeNull();
+  expect(String(fetcher.mock.calls[0][0])).toContain('https://graph.facebook.com/v27.0/1234/media?');
+  expect(fetcher).toHaveBeenCalledOnce();
 });

@@ -13,6 +13,7 @@ import { trackFlowButtons } from './flow-link-tracking';
 import { queueFlowRun } from './flow-engine-queue';
 import { resolveFlowAnswer, resolveFlowIntent, resolveFlowProduct } from './flow-ai';
 import { findNextFlowPost } from './flow-next-post';
+import { hasInstagramBasicScope, hasInstagramMessagingScope, hasInstagramCommentsScope } from './instagram-login';
 
 const ownerInclude = { member: { select: { disabled: true, reviewExpiresAt: true, reviewTokenHash: true } } } as const;
 const eventInclude = { connection: { include: ownerInclude } } as const;
@@ -54,8 +55,8 @@ export function matchesFlowTrigger(trigger: FlowGraph['trigger'], event: Pick<In
 function activeConnection(connection: Connection, kind: string, now: Date) {
   return connection.automationEnabled && connection.webhookSubscribed && connection.expiresAt > now && !connection.member.disabled &&
     (!connection.member.reviewExpiresAt || Boolean(connection.member.reviewTokenHash && connection.member.reviewExpiresAt > now)) &&
-    connection.grantedScopes.includes('instagram_business_basic') && connection.grantedScopes.includes('instagram_business_manage_messages') &&
-    (kind === 'DM' || connection.grantedScopes.includes('instagram_business_manage_comments'));
+    hasInstagramBasicScope(connection.grantedScopes, connection.loginType) && hasInstagramMessagingScope(connection.grantedScopes, connection.loginType) &&
+    (kind === 'DM' || hasInstagramCommentsScope(connection.grantedScopes, connection.loginType));
 }
 
 async function lockOwner(tx: Prisma.TransactionClient, memberId: string) {
@@ -134,7 +135,7 @@ export async function processFlowEvent(eventId: string): Promise<SendResult | nu
   const pendingNextPost = initial.kind === 'COMMENT' && initial.mediaId && !await legacyMatch(portalDb, initial) ? flowSnapshot.find(flow => flow.graph.trigger.nextPost && initial.occurredAt > flow.activatedAt && matchesFlowTrigger({ ...flow.graph.trigger, nextPost: false }, { kind: 'COMMENT', text: initial.text, mediaId: initial.mediaId })) : undefined;
   let nextMediaId: string | null = null;
   if (pendingNextPost) {
-    try { nextMediaId = await findNextFlowPost(openToken(initial.connection.encryptedToken, initial.connection.memberId), initial.connection.instagramId, pendingNextPost.activatedAt, initial.occurredAt); } catch { /* No verified match. */ }
+    try { nextMediaId = await findNextFlowPost(openToken(initial.connection.encryptedToken, initial.connection.memberId), initial.connection.instagramId, pendingNextPost.activatedAt, initial.occurredAt, initial.connection.loginType); } catch { /* No verified match. */ }
   }
   let intent: string | null = null;
   if (initial.kind === 'DM' && initial.text && initial.senderId && !await ongoingRun(portalDb, initial.connectionId, initial.senderId, initial.authorizationAt) && !flowSnapshot.some(flow => flow.graph.trigger.mode !== 'any' && matchesFlowTrigger(flow.graph.trigger, { kind: 'DM', text: initial.text, mediaId: initial.mediaId })) && !await legacyMatch(portalDb, initial)) {
@@ -292,7 +293,7 @@ async function completeStep(claim: StepClaim, result: { status: string; next: st
 
 async function currentSend(claim: StepClaim) {
   const run = await portalDb.flowRun.findFirst({ where: { id: claim.run.id, status: 'PROCESSING', sequence: claim.run.sequence }, include: runInclude });
-  if (!run || run.connection.encryptedToken !== claim.run.connection.encryptedToken || !await runEligible(portalDb, run)) return false;
+  if (!run || run.connection.loginType !== claim.run.connection.loginType || run.connection.encryptedToken !== claim.run.connection.encryptedToken || !await runEligible(portalDb, run)) return false;
   return true;
 }
 
@@ -342,14 +343,15 @@ async function performStep(claim: StepClaim): Promise<Parameters<typeof complete
   let metaMessageId: string;
   try {
     const recipient = event.kind === 'DM' ? { id: run.participantId! } : { comment_id: event.externalId };
-    ({ messageId: metaMessageId } = urlButtons?.length ? await sendInstagramMessage(token, run.connection.instagramId, recipient, text, undefined, urlButtons) : node.type === 'message' && node.quickReplies?.length ? await sendInstagramMessage(token, run.connection.instagramId, recipient, text, node.quickReplies) : await sendInstagramMessage(token, run.connection.instagramId, recipient, text));
+    const quickReplies = node.type === 'message' ? node.quickReplies : undefined;
+    ({ messageId: metaMessageId } = await sendInstagramMessage(token, run.connection.instagramId, recipient, text, quickReplies, urlButtons, run.connection.loginType));
   } catch (error) {
     return { status: error instanceof InstagramMessagingError && !error.uncertain ? 'FAILED' : 'UNCERTAIN', next: null, errorCode: 'send_failed', text };
   }
   let publicReplyStatus: string | undefined;
   if (event.kind === 'COMMENT' && graph.trigger.publicReply) {
     try {
-      if (await currentSend(claim)) { await sendInstagramCommentReply(token, event.externalId, graph.trigger.publicReply); publicReplyStatus = 'SENT'; }
+      if (await currentSend(claim)) { await sendInstagramCommentReply(token, event.externalId, graph.trigger.publicReply, run.connection.loginType); publicReplyStatus = 'SENT'; }
       else publicReplyStatus = 'SKIPPED';
     } catch (error) { publicReplyStatus = error instanceof InstagramMessagingError && !error.uncertain ? 'FAILED' : 'UNCERTAIN'; }
   }

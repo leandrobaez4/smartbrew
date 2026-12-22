@@ -175,6 +175,13 @@ it('cannot replace a newer authorization with an older callback', async () => {
   expect(m.upsertConnection).not.toHaveBeenCalled();
 });
 
+it('does not downgrade an existing Unified connection through the legacy callback', async () => {
+  m.existingConnection.mockResolvedValue({ id: 'unified-connection', instagramId: '222', metaSubjectIdHash: 'subject-hash:111', loginType: 'UNIFIED', authorizedAt: new Date('2026-11-12T10:00:00Z') });
+  expect((await GET(request())).headers.get('location')).toContain('status=failed');
+  expect(m.deleteConnection).not.toHaveBeenCalled();
+  expect(m.upsertConnection).not.toHaveBeenCalled();
+});
+
 it('fails closed when the token exchange and /me disagree on the app-scoped subject', async () => {
   m.exchange.mockResolvedValue({
     token: 'long-token',

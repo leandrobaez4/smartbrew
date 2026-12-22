@@ -90,3 +90,25 @@ it('sends one native button template with up to 3 HTTPS link buttons to confirme
   await expect(sendInstagramMessage('token', '111', { id: '333' }, 'Elegí', undefined, [{ title: 'Abrir', url: 'http://example.test' }])).rejects.toMatchObject({ reason: 'invalid_text' });
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+it('routes Unified tokens exclusively to the explicit account on Facebook Graph', async () => {
+  vi.stubEnv('INSTAGRAM_UNIFIED_API_VERSION', 'v27.0');
+  vi.stubEnv('INSTAGRAM_OAUTH_API_VERSION', 'v21.0');
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ success: true }))
+    .mockResolvedValueOnce(Response.json({ message_id: 'dm' }))
+    .mockResolvedValueOnce(Response.json({ message_id: 'private' }))
+    .mockResolvedValueOnce(Response.json({ id: '111' }));
+  vi.stubGlobal('fetch', fetchMock);
+  await subscribeInstagramAutomation('system-token', '101', 'UNIFIED');
+  await sendInstagramMessage('system-token', '101', { id: '999' }, 'Hola', undefined, undefined, 'UNIFIED');
+  await sendInstagramMessage('system-token', '101', { comment_id: '333' }, 'Hola', undefined, undefined, 'UNIFIED');
+  await sendInstagramCommentReply('system-token', '333', 'Gracias', 'UNIFIED');
+  expect(fetchMock.mock.calls.map(([url, init]) => [url, init.headers.Authorization])).toEqual([
+    ['https://graph.facebook.com/v27.0/101/subscribed_apps', 'Bearer system-token'],
+    ['https://graph.facebook.com/v27.0/101/messages', 'Bearer system-token'],
+    ['https://graph.facebook.com/v27.0/101/messages', 'Bearer system-token'],
+    ['https://graph.facebook.com/v27.0/333/replies', 'Bearer system-token'],
+  ]);
+  expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ recipient: { comment_id: '333' }, message: { text: 'Hola' } });
+});

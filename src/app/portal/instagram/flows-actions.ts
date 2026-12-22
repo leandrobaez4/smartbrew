@@ -28,7 +28,7 @@ export async function saveFlow(form: FormData): Promise<{ ok: boolean; id?: stri
       if (!await authorizeFlowWorkspace(tx, context, FLOW_WORKSPACE_MANAGERS)) throw Error('access');
       const connection = await tx.instagramConnection.findFirst({ where: { id: connectionId, memberId: context.ownerId } });
       if (!connection) throw Error('connection');
-      if (operation === 'publish' && parsed.graph.trigger.kind === 'LIVE_COMMENT' && !hasAutomationScopes(connection.grantedScopes)) throw Error('live_scopes');
+      if (operation === 'publish' && parsed.graph.trigger.kind === 'LIVE_COMMENT' && !hasAutomationScopes(connection.grantedScopes, connection.loginType)) throw Error('live_scopes');
       let automation;
       if (id) {
         automation = await tx.flowAutomation.findFirst({ where: { id, connectionId } });

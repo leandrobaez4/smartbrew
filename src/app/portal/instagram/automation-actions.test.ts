@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 
-const m = vi.hoisted(() => ({ auth: vi.fn(), transaction: vi.fn(), member: vi.fn(), connection: vi.fn(), updateConnection: vi.fn(), countRules: vi.fn(), createRule: vi.fn(), updateRule: vi.fn(), deleteRule: vi.fn(), findEvent: vi.fn(), subscribe: vi.fn(), profile: vi.fn(), queue: vi.fn(), manual: vi.fn(), revalidate: vi.fn() }));
+const m = vi.hoisted(() => ({ auth: vi.fn(), transaction: vi.fn(), member: vi.fn(), connection: vi.fn(), updateConnection: vi.fn(), countRules: vi.fn(), createRule: vi.fn(), updateRule: vi.fn(), deleteRule: vi.fn(), findEvent: vi.fn(), subscribe: vi.fn(), profile: vi.fn(), unifiedProfile: vi.fn(), inspect: vi.fn(), queue: vi.fn(), manual: vi.fn(), revalidate: vi.fn() }));
 vi.mock('@/lib/flow-workspace', () => ({ requirePersonalFlowWorkspace: m.auth }));
 vi.mock('@/lib/portal', () => ({ requirePortal: m.auth, portalDb: { $transaction: m.transaction } }));
 vi.mock('@/lib/portal-crypto', () => ({ openToken: vi.fn(() => 'test-token') }));
 vi.mock('@/lib/instagram-login', async () => ({ ...await import('../../../lib/instagram-login'), instagramProfile: m.profile }));
+vi.mock('@/lib/instagram-unified-login', () => ({ unifiedInstagramProfile: m.unifiedProfile, inspectUnifiedToken: m.inspect }));
 vi.mock('@/lib/instagram-messaging-api', () => ({ subscribeInstagramAutomation: m.subscribe }));
 vi.mock('@/lib/queue/instagram-automation', () => ({ instagramAutomationQueueReady: m.queue }));
 vi.mock('@/lib/instagram-automation', () => ({ sendManualInstagramReply: m.manual }));
@@ -125,4 +126,23 @@ it('manual reply targets only an inbound event under the current authorization, 
   expect((await manualInstagramReply({ message: '' }, f)).success).toBe(true);
   expect(m.findEvent).toHaveBeenCalledWith({ where: { id: 'event', connectionId: 'connection', kind: 'DM', status: 'RECEIVED', authorizationAt: authorization } });
   expect(m.manual).toHaveBeenCalledWith('owner', 'event', 'Te ayudo');
+});
+
+it('checks the Unified subject and uses the official provider subscription', async () => {
+  vi.stubEnv('INSTAGRAM_UNIFIED_APP_SECRET', 'test-unified-secret');
+  vi.stubEnv('INSTAGRAM_UNIFIED_WEBHOOK_VERIFY_TOKEN', '');
+  const unified = { ...connection(), loginType: 'UNIFIED', unifiedSubjectIdHash: subject(), grantedScopes: ['instagram_basic','instagram_manage_messages','instagram_manage_comments'], webhookSubscribed: false };
+  m.connection.mockResolvedValue(unified);
+  m.unifiedProfile.mockResolvedValue({ user_id: '456', id: '456' });
+  m.inspect.mockResolvedValue({ subjectId: '999', grantedScopes: unified.grantedScopes, expiresAt: unified.expiresAt });
+  const f = form(); f.set('confirm', 'yes');
+  expect((await connectInstagramAutomation({ message: '' }, f)).success).toBeUndefined();
+  expect(m.subscribe).not.toHaveBeenCalled(); expect(m.unifiedProfile).not.toHaveBeenCalled();
+  vi.stubEnv('INSTAGRAM_UNIFIED_WEBHOOK_VERIFY_TOKEN', 'test-unified-verify-token');
+  expect((await connectInstagramAutomation({ message: '' }, f)).success).toBeUndefined();
+  expect(m.subscribe).not.toHaveBeenCalled();
+  m.inspect.mockResolvedValue({ subjectId: '789', grantedScopes: unified.grantedScopes, expiresAt: unified.expiresAt });
+  expect((await connectInstagramAutomation({ message: '' }, f)).success).toBe(true);
+  expect(m.subscribe).toHaveBeenCalledExactlyOnceWith('test-token', '456', 'UNIFIED');
+  expect(m.profile).not.toHaveBeenCalled();
 });

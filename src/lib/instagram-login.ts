@@ -10,8 +10,27 @@ export const INSTAGRAM_AUTOMATION_SCOPES = [
   'instagram_business_manage_comments',
 ] as const;
 
-export function hasAutomationScopes(grantedScopes: readonly string[]) {
-  return INSTAGRAM_AUTOMATION_SCOPES.every(scope => grantedScopes.includes(scope));
+export function hasInstagramBasicScope(grantedScopes: readonly string[], loginType?: string) {
+  return grantedScopes.includes(loginType === 'UNIFIED' ? 'instagram_basic' : INSTAGRAM_BASIC_SCOPE);
+}
+
+export function hasInstagramMessagingScope(grantedScopes: readonly string[], loginType?: string) {
+  return grantedScopes.includes(loginType === 'UNIFIED' ? 'instagram_manage_messages' : 'instagram_business_manage_messages');
+}
+
+export function hasInstagramCommentsScope(grantedScopes: readonly string[], loginType?: string) {
+  return grantedScopes.includes(loginType === 'UNIFIED' ? 'instagram_manage_comments' : 'instagram_business_manage_comments');
+}
+
+export function hasAutomationScopes(grantedScopes: readonly string[], loginType?: string) {
+  return hasInstagramBasicScope(grantedScopes, loginType) && hasInstagramMessagingScope(grantedScopes, loginType) && hasInstagramCommentsScope(grantedScopes, loginType);
+}
+
+export function instagramGraphRoot(loginType?: string) {
+  if (loginType !== 'UNIFIED') return `https://graph.instagram.com/${instagramLoginConfig().version}`;
+  const version = process.env.INSTAGRAM_UNIFIED_API_VERSION || 'v27.0';
+  if (!/^v\d+\.0$/.test(version)) throw new Error('Invalid Unified API version');
+  return `https://graph.facebook.com/${version}`;
 }
 
 export function instagramLoginConfig(portalOrigin = instagramPortalOrigin()) {

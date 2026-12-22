@@ -5,30 +5,33 @@ import { headers } from 'next/headers';
 import { portalDb, endPortalSession } from '@/lib/portal';
 import { hashSecret, randomSecret, openToken } from '@/lib/portal-crypto';
 import { authorizationUrl, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
+import { inspectUnifiedToken, unifiedAuthorizationUrl, unifiedInstagramProfile } from '@/lib/instagram-unified-login';
 import { instagramPortalOriginForHost } from '../../../lib/instagram-portal-origin';
 import { requirePersonalFlowWorkspace } from '@/lib/flow-workspace';
 import { instagramSubjectHash } from '../../../lib/instagram-signed-request';
 
-async function beginInstagramAuthorization(reviewPublishing: boolean, form: FormData) {
+async function beginInstagramAuthorization(reviewPublishing: boolean, form: FormData, unified = false) {
   const session = await requirePersonalFlowWorkspace();
+  if (unified && session.member.reviewExpiresAt) redirect('/portal/instagram?view=settings&status=configuration');
   if (reviewPublishing && (!session.member.reviewExpiresAt || !session.member.reviewTokenHash)) {
     redirect('/portal/instagram?status=configuration');
   }
-  const state = randomSecret();
+  const state = unified ? `ul-${randomSecret()}` : randomSecret();
   let url: string;
   try {
     const origin = instagramPortalOriginForHost((await headers()).get('host'));
     if (!origin) throw new Error('Invalid portal origin');
-    url = authorizationUrl(state, reviewPublishing, origin);
+    url = unified ? unifiedAuthorizationUrl(state, origin) : authorizationUrl(state, reviewPublishing, origin);
   } catch { redirect('/portal/instagram?status=configuration'); }
   const started = await portalDb.$transaction(async tx => {
     const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, ownsFlowWorkspace: true, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { loginAttempts: { increment: 0 } } });
     if (!active.count) return false;
-    const current = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, updatedAt: true } });
+    const current = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, updatedAt: true, loginType: true } });
+    if (!unified && current?.loginType === 'UNIFIED') return false;
     if (current && (form.get('confirm') !== 'yes' || form.get('connectionId') !== current.id || form.get('version') !== current.updatedAt.toISOString())) return false;
     if (!current && form.get('connectionId')) return false;
     const updated = await tx.portalSession.updateMany({ where: { tokenHash: session.tokenHash, memberId: session.memberId, expiresAt: { gt: new Date() } }, data: { oauthStateHash: hashSecret(state), oauthExpiresAt: new Date(Date.now() + INSTAGRAM_OAUTH_STATE_TTL_MS) } });
-    if (current && updated.count) await tx.instagramConnection.update({ where: { id: current.id }, data: { automationEnabled: false } });
+    if (!unified && current && updated.count) await tx.instagramConnection.update({ where: { id: current.id }, data: { automationEnabled: false } });
     return Boolean(updated.count);
   });
   if (!started) redirect('/portal/instagram?status=authorization_changed');
@@ -37,6 +40,10 @@ async function beginInstagramAuthorization(reviewPublishing: boolean, form: Form
 
 export async function connectInstagram(form: FormData) {
   return beginInstagramAuthorization(false, form);
+}
+
+export async function connectInstagramUnified(form: FormData) {
+  return beginInstagramAuthorization(false, form, true);
 }
 
 export async function connectInstagramReviewPublishing(form: FormData) {
@@ -48,11 +55,24 @@ export async function refreshProfile() {
   const connection = await portalDb.instagramConnection.findUnique({ where: { memberId: session.memberId } });
   if (!connection || connection.expiresAt <= new Date()) redirect('/portal/instagram?status=reconnect');
   try {
-    const profile = await instagramProfile(openToken(connection.encryptedToken, session.memberId));
+    const token = openToken(connection.encryptedToken, session.memberId);
+    const unified = connection.loginType === 'UNIFIED';
+    const profile = unified ? await unifiedInstagramProfile(token, connection.instagramId) : await instagramProfile(token);
     if (profile.user_id !== connection.instagramId) throw new Error('Account mismatch');
-    const metaSubjectIdHash = instagramSubjectHash(profile.id);
-    if (connection.metaSubjectIdHash && connection.metaSubjectIdHash !== metaSubjectIdHash) throw new Error('Subject mismatch');
-    await portalDb.instagramConnection.updateMany({ where: { memberId: session.memberId, id: connection.id, encryptedToken: connection.encryptedToken }, data: { username: profile.username, metaSubjectIdHash } });
+    let metaSubjectIdHash = connection.metaSubjectIdHash;
+    let expiresAt = connection.expiresAt;
+    let grantedScopes = connection.grantedScopes;
+    if (unified) {
+      const inspection = await inspectUnifiedToken(token);
+      if (!connection.unifiedSubjectIdHash || connection.unifiedSubjectIdHash !== instagramSubjectHash(inspection.subjectId)) throw new Error('Subject mismatch');
+      expiresAt = inspection.expiresAt;
+      grantedScopes = inspection.grantedScopes;
+    } else {
+      const subject = instagramSubjectHash(profile.id);
+      if (metaSubjectIdHash && metaSubjectIdHash !== subject) throw new Error('Subject mismatch');
+      metaSubjectIdHash = subject;
+    }
+    await portalDb.instagramConnection.updateMany({ where: { memberId: session.memberId, id: connection.id, encryptedToken: connection.encryptedToken, loginType: connection.loginType }, data: { username: profile.username, metaSubjectIdHash, ...(unified ? { expiresAt, grantedScopes } : {}) } });
   } catch { redirect('/portal/instagram?status=reconnect'); }
   redirect('/portal/instagram?status=refreshed');
 }

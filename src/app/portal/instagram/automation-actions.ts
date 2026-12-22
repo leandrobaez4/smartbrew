@@ -6,6 +6,7 @@ import { portalDb } from '@/lib/portal';
 import { requirePersonalFlowWorkspace } from '@/lib/flow-workspace';
 import { openToken } from '@/lib/portal-crypto';
 import { hasAutomationScopes, instagramProfile } from '@/lib/instagram-login';
+import { inspectUnifiedToken, unifiedInstagramProfile } from '@/lib/instagram-unified-login';
 import { instagramSubjectHash } from '../../../lib/instagram-signed-request';
 import { subscribeInstagramAutomation } from '@/lib/instagram-messaging-api';
 import { instagramAutomationQueueReady } from '@/lib/queue/instagram-automation';
@@ -34,11 +35,11 @@ function connectionRef(form: FormData): ConnectionRef | null {
 }
 
 function readyToSubscribe(connection: InstagramConnection) {
-  return connection.expiresAt > new Date() && hasAutomationScopes(connection.grantedScopes);
+  return connection.expiresAt > new Date() && hasAutomationScopes(connection.grantedScopes, connection.loginType);
 }
 
-function servicesReady() {
-  return Boolean((process.env.INSTAGRAM_WEBHOOK_APP_SECRET || process.env.INSTAGRAM_OAUTH_CLIENT_SECRET) && process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN && instagramAutomationQueueReady());
+function servicesReady(loginType?: string) {
+  return Boolean((loginType === 'UNIFIED' ? process.env.INSTAGRAM_UNIFIED_APP_SECRET : process.env.INSTAGRAM_WEBHOOK_APP_SECRET || process.env.INSTAGRAM_OAUTH_CLIENT_SECRET) && (loginType === 'UNIFIED' ? process.env.INSTAGRAM_UNIFIED_WEBHOOK_VERIFY_TOKEN : process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN) && instagramAutomationQueueReady());
 }
 
 function refreshPortal() {
@@ -75,21 +76,27 @@ export async function connectInstagramAutomation(_state: FormState, form: FormDa
   const ref = connectionRef(form);
   const refreshLive = field(form, 'refreshLive') === 'yes';
   if (!ref || field(form, 'confirm') !== 'yes') return { message: 'Confirmá la recepción de mensajes y comentarios de la cuenta conectada.' };
-  if (!servicesReady()) return { message: unavailableQueue };
   try {
     const connection = await withConnection(session.memberId, ref, async (_tx, connection) => {
       if (!readyToSubscribe(connection)) throw Error(unavailable);
+      if (!servicesReady(connection.loginType)) throw Error(unavailableQueue);
       return connection;
     });
     if (!connection.webhookSubscribed || refreshLive) {
       const token = openToken(connection.encryptedToken, session.memberId);
-      const profile = await instagramProfile(token);
-      if (profile.user_id !== connection.instagramId || instagramSubjectHash(profile.id) !== connection.metaSubjectIdHash) throw Error(unavailable);
-      await subscribeInstagramAutomation(token, connection.instagramId);
+      if (connection.loginType === 'UNIFIED') {
+        const [profile, inspection] = await Promise.all([unifiedInstagramProfile(token, connection.instagramId), inspectUnifiedToken(token)]);
+        if (profile.user_id !== connection.instagramId || instagramSubjectHash(inspection.subjectId) !== connection.unifiedSubjectIdHash) throw Error(unavailable);
+        await subscribeInstagramAutomation(token, connection.instagramId, connection.loginType);
+      } else {
+        const profile = await instagramProfile(token);
+        if (profile.user_id !== connection.instagramId || instagramSubjectHash(profile.id) !== connection.metaSubjectIdHash) throw Error(unavailable);
+        await subscribeInstagramAutomation(token, connection.instagramId);
+      }
       // Persist subscription only for the exact authorization used for the API
       // request; a disconnected/replaced account cannot be enabled by a late response.
       await withConnection(session.memberId, ref, async (tx, current) => {
-        if (!readyToSubscribe(current) || current.authorizedAt.getTime() !== connection.authorizedAt.getTime() || current.encryptedToken !== connection.encryptedToken) throw Error(changed);
+        if (!readyToSubscribe(current) || current.authorizedAt.getTime() !== connection.authorizedAt.getTime() || current.encryptedToken !== connection.encryptedToken || current.loginType !== connection.loginType) throw Error(changed);
         await tx.instagramConnection.update({ where: { id: current.id }, data: { webhookSubscribed: true } });
       });
     }
@@ -111,7 +118,7 @@ export async function setInstagramAutomationEnabled(_state: FormState, form: For
   try {
     await withConnection(session.memberId, ref, async (tx, connection) => {
       if (enabled && (!readyToSubscribe(connection) || !connection.webhookSubscribed)) throw Error(unavailable);
-      if (enabled && !servicesReady()) throw Error(unavailableQueue);
+      if (enabled && !servicesReady(connection.loginType)) throw Error(unavailableQueue);
       if (enabled && !await hasActiveAutomations(tx, connection.id)) throw Error('no_active_rules');
       await tx.instagramConnection.update({ where: { id: connection.id }, data: { automationEnabled: enabled } });
     });

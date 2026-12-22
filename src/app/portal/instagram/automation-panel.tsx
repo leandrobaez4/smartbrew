@@ -14,7 +14,7 @@ export const displayDate = (value: Date) => value.toISOString().slice(0, 16).rep
 
 export type Rule = Pick<InstagramAutomationRule, 'id' | 'kind' | 'keyword' | 'responseText' | 'publicReplyText' | 'enabled' | 'updatedAt'>;
 export type Event = Pick<InstagramAutomationEvent, 'id' | 'kind' | 'text' | 'senderId' | 'mediaId' | 'status' | 'responseText' | 'occurredAt' | 'messageId' | 'publicReplyStatus' | 'authorizationAt'>;
-export type Connection = Pick<InstagramConnection, 'id' | 'username' | 'instagramId' | 'expiresAt' | 'authorizedAt' | 'updatedAt' | 'grantedScopes' | 'webhookSubscribed' | 'automationEnabled'> & { rules: Rule[]; events: Event[]; flowAutomations?: { id: string }[] };
+export type Connection = Pick<InstagramConnection, 'id' | 'username' | 'instagramId' | 'expiresAt' | 'loginType' | 'clientBusinessId' | 'authorizedAt' | 'updatedAt' | 'grantedScopes' | 'webhookSubscribed' | 'automationEnabled'> & { rules: Rule[]; events: Event[]; flowAutomations?: { id: string }[] };
 export const activityLabels: Record<string, string> = {
   QUEUED: 'En cola', RECEIVED: 'Pendiente de respuesta', PROCESSING: 'Procesando', SENT: 'Aceptada por Meta',
   FAILED: 'Envío rechazado', UNCERTAIN: 'Resultado por verificar', SKIPPED: 'Sin respuesta automática', DELETED: 'Mensaje anulado',
@@ -22,8 +22,8 @@ export const activityLabels: Record<string, string> = {
 const publicReplyLabels: Record<string, string> = { PENDING: 'Pendiente', SENT: 'Aceptada por Meta', FAILED: 'Rechazada', UNCERTAIN: 'Resultado sin confirmar', SKIPPED: 'Omitida' };
 
 export function automationReadiness(connection: Connection, now: Date) {
-  const authorized = connection.expiresAt > now && hasAutomationScopes(connection.grantedScopes);
-  const queueReady = Boolean(instagramAutomationQueueReady() && (process.env.INSTAGRAM_WEBHOOK_APP_SECRET || process.env.INSTAGRAM_OAUTH_CLIENT_SECRET) && process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN);
+  const authorized = connection.expiresAt > now && hasAutomationScopes(connection.grantedScopes, connection.loginType);
+  const queueReady = Boolean(instagramAutomationQueueReady() && (connection.loginType === 'UNIFIED' ? process.env.INSTAGRAM_UNIFIED_APP_SECRET : process.env.INSTAGRAM_WEBHOOK_APP_SECRET || process.env.INSTAGRAM_OAUTH_CLIENT_SECRET) && (connection.loginType === 'UNIFIED' ? process.env.INSTAGRAM_UNIFIED_WEBHOOK_VERIFY_TOKEN : process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN));
   const ready = authorized && connection.webhookSubscribed && queueReady;
   const enabledRules = connection.rules.filter(rule => rule.enabled).length;
   const enabledFlows = connection.flowAutomations?.length ?? 0;

@@ -57,10 +57,13 @@ export async function GET(request: NextRequest) {
       // Lock and consume the in-flight attempt. Disconnect/logout/new login can cancel it.
       const completed = await tx.portalSession.updateMany({ where: { tokenHash: session.tokenHash, oauthStateHash: pending, oauthExpiresAt: { gt: new Date() }, expiresAt: { gt: new Date() } }, data: { oauthStateHash: null, oauthExpiresAt: null } });
       if (!completed.count) throw new Error('Connection cancelled');
-      const previous = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, instagramId: true, metaSubjectIdHash: true, authorizedAt: true } });
+      const previous = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, instagramId: true, metaSubjectIdHash: true, authorizedAt: true, loginType: true } });
       // Reject callbacks from an older authorization on another session. Even
       // if the account has changed, its rules and history must stay isolated.
       if (previous && previous.authorizedAt >= oauthStartedAt) throw new Error('Authorization superseded');
+      // Unified accounts cannot silently downgrade to Instagram Login and lose
+      // their business-scoped authorization or historical deletion mapping.
+      if (previous?.loginType === 'UNIFIED') throw new Error('Unified connection requires Unified Login');
       if (previous && (previous.instagramId !== profile.user_id || previous.metaSubjectIdHash !== metaSubjectIdHash)) {
         await tx.instagramConnection.delete({ where: { id: previous.id } });
       }

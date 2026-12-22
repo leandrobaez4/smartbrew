@@ -9,6 +9,7 @@ import { contactAutomationPaused, recordFlowInbound, recordFlowOutgoing, removeF
 import { applyAutomationPreference, automationPreference } from './flow-message-preference';
 import { flowCandidate, processFlowEvent } from './flow-engine';
 import { enqueueInstagramAutomationEvent, validInstagramAutomationEventId } from './queue/instagram-automation';
+import { hasInstagramBasicScope, hasInstagramMessagingScope, hasInstagramCommentsScope } from './instagram-login';
 
 const connectionInclude = { member: { select: { disabled: true, reviewExpiresAt: true, reviewTokenHash: true } } } as const;
 type Connection = Prisma.InstagramConnectionGetPayload<{ include: typeof connectionInclude }>;
@@ -21,8 +22,8 @@ function activeConnection(connection: Connection, kind: InstagramAutomationKind,
   return !connection.member.disabled &&
     (!connection.member.reviewExpiresAt || (connection.member.reviewTokenHash && connection.member.reviewExpiresAt > now)) &&
     connection.expiresAt > now && connection.webhookSubscribed &&
-    connection.grantedScopes.includes('instagram_business_basic') && connection.grantedScopes.includes('instagram_business_manage_messages') &&
-    (kind === 'DM' || connection.grantedScopes.includes('instagram_business_manage_comments'));
+    hasInstagramBasicScope(connection.grantedScopes, connection.loginType) && hasInstagramMessagingScope(connection.grantedScopes, connection.loginType) &&
+    (kind === 'DM' || hasInstagramCommentsScope(connection.grantedScopes, connection.loginType));
 }
 
 // Use the existing OAuth/disconnection lock order. Do not keep a transaction
@@ -51,9 +52,10 @@ function activeRule(rule: AutomationRule | null): rule is AutomationRule {
 }
 
 /** Accept one verified webhook event. The provider account ID is the only routing key. */
-export async function ingestInstagramAutomationEvent(event: InstagramInboundEvent) {
-  const initial = await portalDb.instagramConnection.findUnique({ where: { instagramId: event.accountId }, select: { memberId: true } });
-  if (!initial) return 'ignored';
+export async function ingestInstagramAutomationEvent(event: InstagramInboundEvent, loginType = 'INSTAGRAM') {
+  if (loginType !== 'INSTAGRAM' && loginType !== 'UNIFIED') return 'ignored';
+  const initial = await portalDb.instagramConnection.findUnique({ where: { instagramId: event.accountId }, select: { memberId: true, loginType: true } });
+  if (!initial || (initial.loginType ?? 'INSTAGRAM') !== loginType) return 'ignored';
   const queued = await portalDb.$transaction(async tx => {
     if (event.deleted) {
       // Deletion notices also apply to a paused or expired account. The member
@@ -62,7 +64,7 @@ export async function ingestInstagramAutomationEvent(event: InstagramInboundEven
       if (!locked.count) return null;
     } else if (!await lockActiveMember(tx, initial.memberId)) return null;
     const connection = await tx.instagramConnection.findUnique({ where: { instagramId: event.accountId }, include: connectionInclude });
-    if (!connection || connection.memberId !== initial.memberId) return null;
+    if (!connection || connection.memberId !== initial.memberId || (connection.loginType ?? 'INSTAGRAM') !== loginType) return null;
     const key = { connectionId: connection.id, kind: event.kind, externalId: event.externalId };
     const where = { connectionId_kind_externalId: key };
 
@@ -174,7 +176,7 @@ async function recheckClaim(claim: Claim, status: 'PROCESSING' | 'SENT') {
   const current = await portalDb.instagramAutomationEvent.findUnique({ where: { id: claim.event.id }, include: { connection: { include: connectionInclude } } });
   if (!current || current.status !== status || !allowedEvent(current, new Date()) ||
     current.connectionId !== claim.event.connectionId || current.connection.memberId !== claim.event.connection.memberId ||
-    current.connection.instagramId !== claim.event.connection.instagramId || current.connection.encryptedToken !== claim.event.connection.encryptedToken) return null;
+    current.connection.instagramId !== claim.event.connection.instagramId || current.connection.loginType !== claim.event.connection.loginType || current.connection.encryptedToken !== claim.event.connection.encryptedToken) return null;
   if (claim.ruleId) {
     if (!current.connection.automationEnabled || !usableKind(current.kind)) return null;
     if (current.kind === 'DM' && current.senderId && await contactAutomationPaused(portalDb, current.connectionId, current.senderId, current.authorizationAt)) return null;
@@ -222,7 +224,7 @@ async function completeClaim(claim: Claim): Promise<SendResult> {
   let messageId: string;
   try {
     const recipient = current.kind === 'COMMENT' ? { comment_id: current.externalId } : { id: current.senderId! };
-    ({ messageId } = await sendInstagramMessage(token, current.connection.instagramId, recipient, claim.responseText));
+    ({ messageId } = await sendInstagramMessage(token, current.connection.instagramId, recipient, claim.responseText, undefined, undefined, current.connection.loginType));
   } catch (error) {
     const result = sanitizedFailure(error);
     await write({ ...result, publicReplyStatus: claim.publicReplyText ? 'SKIPPED' : null });
@@ -238,7 +240,7 @@ async function completeClaim(claim: Claim): Promise<SendResult> {
   try {
     const ready = await recheckClaim(claim, 'SENT');
     if (!ready || ready.publicReplyStatus !== 'PENDING') { await updatePublic('SKIPPED'); return 'SENT'; }
-    await sendInstagramCommentReply(token, ready.externalId, claim.publicReplyText);
+    await sendInstagramCommentReply(token, ready.externalId, claim.publicReplyText, ready.connection.loginType);
     await updatePublic('SENT');
   } catch (error) {
     await updatePublic(sanitizedFailure(error).status);

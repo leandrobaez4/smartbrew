@@ -14,7 +14,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('./portal', () => ({ portalDb: { ...m.tx, $transaction: (operation: any) => operation(m.tx) } }));
 vi.mock('./portal-crypto', () => ({ openToken: (value: string, owner: string) => `${value}:${owner}` }));
-vi.mock('./instagram-login', () => ({ instagramLoginConfig: () => ({ version: 'v27.0' }) }));
+vi.mock('./instagram-login', async importOriginal => ({ ...await importOriginal<typeof import('./instagram-login')>(), instagramGraphRoot: (loginType?: string) => loginType === 'UNIFIED' ? 'https://graph.facebook.com/v27.0' : 'https://graph.instagram.com/v27.0' }));
 vi.mock('./instagram-messaging-api', () => ({
   InstagramMessagingError: class extends Error { reason = 'uncertain_result'; uncertain = true; },
   sendInstagramMessage: m.send, sendInstagramCommentReply: m.publicReply,
@@ -31,7 +31,7 @@ const now = new Date('2026-11-13T10:00:00Z');
 const authorizedAt = new Date(now.getTime() - 60_000);
 function connection(id: string, instagramId: string, owner: string) {
   return { id, instagramId, memberId: owner, member: { disabled: false, reviewExpiresAt: null }, webhookSubscribed: true,
-    automationEnabled: true, authorizedAt, expiresAt: new Date(now.getTime() + 86400_000), encryptedToken: `token-${owner}`,
+    automationEnabled: true, authorizedAt, expiresAt: new Date(now.getTime() + 86400_000), encryptedToken: `token-${owner}`, loginType: 'INSTAGRAM',
     grantedScopes: ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_manage_comments'] };
 }
 const eventFor = (accountId: string, overrides: Partial<InstagramInboundEvent> = {}): InstagramInboundEvent => ({
@@ -92,8 +92,8 @@ it.each(['Info por favor', 'infoooooo', 'inf', 'infs', 'ifno', 'me pasas inf por
   expect(await processInstagramAutomationEvent(idA)).toBe('UNAVAILABLE');
   expect(await processInstagramAutomationEvent(idB)).toBe('SENT');
   expect(m.send.mock.calls).toEqual([
-    ['token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta A'],
-    ['token-memberB:memberB', '202', { id: '999' }, 'Respuesta automática: oferta B'],
+    ['token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta A', undefined, undefined, 'INSTAGRAM'],
+    ['token-memberB:memberB', '202', { id: '999' }, 'Respuesta automática: oferta B', undefined, undefined, 'INSTAGRAM'],
   ]);
 });
 
@@ -108,7 +108,7 @@ it.each(['info por favor', 'infoooooo', 'inf', 'infs', 'ifno'])('prioritizes exa
   expect(m.event.get(idB).status).toBe('RECEIVED');
   expect(await processInstagramAutomationEvent(idA)).toBe('SENT');
   expect(await processInstagramAutomationEvent(idB)).toBe('UNAVAILABLE');
-  expect(m.send.mock.calls).toEqual([['token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta exacta A']]);
+  expect(m.send.mock.calls).toEqual([['token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta exacta A', undefined, undefined, 'INSTAGRAM']]);
 });
 
 it.each(['No quiero info por favor', 'La info es falsa', 'no quiero infs', 'gracias por la inf', 'fin', 'influencer'])('does not automate a negative or incidental request: %s', async text => {
@@ -126,7 +126,7 @@ it('does not let another member reply manually and allows the owner of a paused 
   expect(await sendManualInstagramReply('memberB', id, 'hola B')).toBe('UNAVAILABLE');
   expect(await sendManualInstagramReply('memberA', id, 'hola A')).toBe('SENT');
   expect(await sendManualInstagramReply('memberA', id, 'otra vez')).toBe('UNAVAILABLE');
-  expect(m.send.mock.calls).toEqual([['token-memberA:memberA', '201', { id: '999' }, 'hola A']]);
+  expect(m.send.mock.calls).toEqual([['token-memberA:memberA', '201', { id: '999' }, 'hola A', undefined, undefined, 'INSTAGRAM']]);
 });
 
 it('cancels a deleted message, prevents replay and skips stale authorization or expired processing', async () => {
@@ -161,8 +161,8 @@ it.each(['Info por favor', 'inf', 'infs', 'inof'])('validates comment %s age and
     .mockResolvedValueOnce(Response.json({ id: '401', owner: { id: '201' } }));
   vi.stubGlobal('fetch', fetchMock);
   expect(await processInstagramAutomationEvent(id)).toBe('SENT');
-  expect(m.send).toHaveBeenCalledWith('token-memberA:memberA', '201', { comment_id: '301' }, 'Respuesta automática: link A');
-  expect(m.publicReply).toHaveBeenCalledWith('token-memberA:memberA', '301', 'Te enviamos el link');
+  expect(m.send).toHaveBeenCalledWith('token-memberA:memberA', '201', { comment_id: '301' }, 'Respuesta automática: link A', undefined, undefined, 'INSTAGRAM');
+  expect(m.publicReply).toHaveBeenCalledWith('token-memberA:memberA', '301', 'Te enviamos el link', 'INSTAGRAM');
   expect(m.event.get(id)).toMatchObject({ status: 'SENT', publicReplyStatus: 'SENT' });
 });
 
@@ -228,4 +228,19 @@ it('records DM identities only, and pauses queued automation before sending', as
   expect(recordFlowInbound).toHaveBeenCalledTimes(1);
   await ingestInstagramAutomationEvent(eventFor('201', { deleted: true, text: null }));
   expect(removeFlowEventMessages).toHaveBeenCalledWith(m.tx, id);
+});
+
+it('ignores another provider’s webhook before storing data or recording deletion', async () => {
+  const account = m.connection.get('201');
+  account.loginType = 'UNIFIED';
+  account.grantedScopes = ['instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments'];
+  expect(await ingestInstagramAutomationEvent(eventFor('201'))).toBe('ignored');
+  expect(await ingestInstagramAutomationEvent(eventFor('202'), 'UNIFIED')).toBe('ignored');
+  expect(m.event.size).toBe(0);
+  expect(await ingestInstagramAutomationEvent(eventFor('201'), 'UNIFIED')).toBe('queued');
+  await ingestInstagramAutomationEvent(eventFor('201', { deleted: true, text: null }), 'INSTAGRAM');
+  const id = compound('connectionA', 'DM', 'same-message-id');
+  expect(m.event.get(id).status).toBe('QUEUED');
+  expect(await processInstagramAutomationEvent(id)).toBe('SENT');
+  expect(m.send).toHaveBeenCalledExactlyOnceWith('token-memberA:memberA', '201', { id: '999' }, 'Respuesta automática: oferta A', undefined, undefined, 'UNIFIED');
 });

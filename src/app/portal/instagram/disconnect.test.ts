@@ -4,6 +4,7 @@ vi.mock('@/lib/flow-workspace', () => ({ requirePersonalFlowWorkspace: m.auth })
 vi.mock('@/lib/portal', () => ({ requirePortal: m.auth, portalDb: { $transaction: m.transaction }, endPortalSession: vi.fn() }));
 vi.mock('@/lib/portal-crypto', () => ({ hashSecret: vi.fn(), randomSecret: vi.fn(), openToken: vi.fn() }));
 vi.mock('@/lib/instagram-login', () => ({ authorizationUrl: vi.fn(), instagramProfile: vi.fn() }));
+vi.mock('@/lib/instagram-unified-login', () => ({ unifiedAuthorizationUrl: vi.fn(), unifiedInstagramProfile: vi.fn(), inspectUnifiedToken: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: m.revalidate }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw Error(`redirect:${url}`); } }));
 import { disconnectInstagram } from './actions';

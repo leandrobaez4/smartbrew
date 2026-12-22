@@ -9,14 +9,14 @@ export class InstagramSignedRequestError extends Error {
   }
 }
 
-function appSecret() {
-  const secret = process.env.INSTAGRAM_OAUTH_CLIENT_SECRET || '';
+function appSecret(loginType: 'INSTAGRAM' | 'UNIFIED') {
+  const secret = (loginType === 'UNIFIED' ? process.env.INSTAGRAM_UNIFIED_APP_SECRET : process.env.INSTAGRAM_OAUTH_CLIENT_SECRET) || '';
   if (!secret || secret.length > 512) throw new InstagramSignedRequestError(503);
   return secret;
 }
 
-function hmac(value: string) {
-  return createHmac('sha256', appSecret()).update(value).digest();
+function hmac(value: string, loginType: 'INSTAGRAM' | 'UNIFIED') {
+  return createHmac('sha256', appSecret(loginType)).update(value).digest();
 }
 
 export function instagramSubjectHash(instagramId: string) {
@@ -42,13 +42,13 @@ function decodeBase64Url(value: string, maxLength: number) {
   }
 }
 
-export function parseInstagramSignedRequest(value: string) {
+export function parseInstagramSignedRequest(value: string, loginType: 'INSTAGRAM' | 'UNIFIED' = 'INSTAGRAM') {
   if (typeof value !== 'string' || value.length > MAX_BODY_BYTES) throw new InstagramSignedRequestError(400);
   const parts = value.split('.');
   if (parts.length !== 2) throw new InstagramSignedRequestError(400);
   const [encodedSignature, encodedPayload] = parts;
   const signature = decodeBase64Url(encodedSignature, 128);
-  const expected = hmac(encodedPayload);
+  const expected = hmac(encodedPayload, loginType);
   if (signature.length !== expected.length || !timingSafeEqual(signature, expected)) {
     throw new InstagramSignedRequestError(400);
   }
@@ -112,7 +112,7 @@ async function readBoundedBody(request: Request) {
   return Buffer.concat(chunks, size).toString('utf8');
 }
 
-export async function readInstagramSignedRequest(request: Request) {
+export async function readInstagramSignedRequest(request: Request, loginType: 'INSTAGRAM' | 'UNIFIED' = 'INSTAGRAM') {
   const length = request.headers.get('content-length');
   if (length && (!/^\d+$/.test(length) || Number(length) > MAX_BODY_BYTES)) {
     throw new InstagramSignedRequestError(Number(length) > MAX_BODY_BYTES ? 413 : 400);
@@ -122,7 +122,7 @@ export async function readInstagramSignedRequest(request: Request) {
   const raw = await readBoundedBody(request);
   const values = new URLSearchParams(raw).getAll('signed_request');
   if (values.length !== 1) throw new InstagramSignedRequestError(400);
-  return parseInstagramSignedRequest(values[0]);
+  return parseInstagramSignedRequest(values[0], loginType);
 }
 
 export function createInstagramDeletionConfirmationCode() {

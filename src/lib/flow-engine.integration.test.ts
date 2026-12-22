@@ -95,7 +95,7 @@ describe.skipIf(!testUrl)('Flow graph execution on disposable PostgreSQL', () =>
     expect(storyEvent.status).toBe('QUEUED');
     await Promise.all([processInstagramAutomationEvent(storyEvent.id), processInstagramAutomationEvent(storyEvent.id)]);
     expect(mock.send).toHaveBeenCalledTimes(4);
-    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { id: '9877' }, 'Respuesta automática: Gracias por responder!', undefined, links);
+    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { id: '9877' }, 'Respuesta automática: Gracias por responder!', undefined, links, 'INSTAGRAM');
     const ordinaryEmoji = await send('normal-emoji-mid', '🔥', '9878');
     expect(ordinaryEmoji.status).toBe('RECEIVED');
 
@@ -144,7 +144,7 @@ describe.skipIf(!testUrl)('Flow graph execution on disposable PostgreSQL', () =>
     await processInstagramAutomationEvent(matching.id);
     expect(mock.send).toHaveBeenCalledTimes(6);
     expect(mock.nextPost).toHaveBeenCalledTimes(1);
-    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { comment_id: '5002' }, expect.any(String));
+    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { comment_id: '5002' }, expect.any(String), undefined, undefined, 'INSTAGRAM');
     expect((await comment('5003', '4003')).status).toBe('SKIPPED');
 
     const liveGraph = { ...newFlowGraph('LIVE_COMMENT'), trigger: { ...newFlowGraph('LIVE_COMMENT').trigger, keyword: 'info' } };
@@ -161,7 +161,7 @@ describe.skipIf(!testUrl)('Flow graph execution on disposable PostgreSQL', () =>
     const commentValidationCalls = mock.validateComment.mock.calls.length;
     await Promise.all([processInstagramAutomationEvent(liveEvent.id), processInstagramAutomationEvent(liveEvent.id)]);
     expect(mock.send).toHaveBeenCalledTimes(7);
-    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { comment_id: '6001' }, expect.stringContaining('Gracias por tu interés'));
+    expect(mock.send).toHaveBeenLastCalledWith('token', accountId, { comment_id: '6001' }, expect.stringContaining('Gracias por tu interés'), undefined, undefined, 'INSTAGRAM');
     expect(mock.publicReply).not.toHaveBeenCalled();
     expect(mock.validateComment).toHaveBeenCalledTimes(commentValidationCalls);
     const liveRun = await portalDb.flowRun.findUniqueOrThrow({ where: { sourceEventId: liveEvent.id } });
@@ -183,6 +183,18 @@ describe.skipIf(!testUrl)('Flow graph execution on disposable PostgreSQL', () =>
     expect(mock.queueRun).toHaveBeenCalledTimes(queuedRuns);
     expect(await executeFlowRun(oldRun.id, oldRun.sequence)).toBe('UNAVAILABLE');
     expect(mock.send).toHaveBeenCalledTimes(7);
+
+    // Reauthorization to Unified Login must invalidate queued legacy events
+    // and select the provider-specific endpoint for new executions.
+    const authorizationAt = new Date(Date.now() - 1000);
+    const unified = await portalDb.instagramConnection.update({ where: { id: connection.id }, data: { loginType: 'UNIFIED', authorizedAt: authorizationAt, grantedScopes: ['instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments'], encryptedToken: sealToken('unified-token', memberId) } });
+    const fresh = { accountId, kind: 'LIVE_COMMENT' as const, externalId: '6004', senderId: '9262', mediaId: '4002', text: 'info', occurredAt: new Date(), deleted: false };
+    expect(await ingestInstagramAutomationEvent(fresh)).toBe('ignored');
+    expect(await ingestInstagramAutomationEvent(fresh, 'UNIFIED')).toBe('queued');
+    const unifiedEvent = await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { connectionId_kind_externalId: { connectionId: unified.id, kind: 'LIVE_COMMENT', externalId: fresh.externalId } } });
+    expect(await processInstagramAutomationEvent(unifiedEvent.id)).toBe('SENT');
+    expect(mock.send).toHaveBeenLastCalledWith('unified-token', accountId, { comment_id: fresh.externalId }, expect.stringContaining('Gracias por tu interés'), undefined, undefined, 'UNIFIED');
+    expect(mock.send).toHaveBeenCalledTimes(8);
 
   });
 });

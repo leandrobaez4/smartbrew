@@ -1,14 +1,13 @@
-import { instagramLoginConfig } from './instagram-login';
+import { instagramGraphRoot } from './instagram-login';
 
 type Candidate = { id: string; timestamp: number };
 
 /** Resolve the first visible post after publication, using a complete bounded
  *  time-range read. Partial or ambiguous results cannot activate a trigger. */
-export async function findNextFlowPost(token: string, accountId: string, activatedAt: Date, until: Date): Promise<string | null> {
+export async function findNextFlowPost(token: string, accountId: string, activatedAt: Date, until: Date, loginType?: string): Promise<string | null> {
   if (!/^\d{1,32}$/.test(accountId) || !token || activatedAt >= until) return null;
   try {
-    const { version } = instagramLoginConfig();
-    const base = new URL(`https://graph.instagram.com/${version}/${accountId}/media`);
+    const base = new URL(`${instagramGraphRoot(loginType)}/${accountId}/media`);
     base.searchParams.set('fields', 'id,timestamp');
     base.searchParams.set('limit', '100');
     base.searchParams.set('since', String(Math.floor(activatedAt.getTime() / 1000)));

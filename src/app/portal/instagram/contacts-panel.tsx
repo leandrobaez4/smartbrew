@@ -34,7 +34,7 @@ export function contactSearchWhere(query: string): Prisma.FlowContactWhereInput 
 
 export async function contactConnection(connectionId: string | null, context: FlowWorkspaceContext) {
   if (!connectionId) return null;
-  return portalDb.instagramConnection.findFirst({ where: { id: connectionId, memberId: context.ownerId }, select: { id: true, authorizedAt: true, expiresAt: true, username: true, webhookSubscribed: true, grantedScopes: true } });
+  return portalDb.instagramConnection.findFirst({ where: { id: connectionId, memberId: context.ownerId }, select: { id: true, authorizedAt: true, expiresAt: true, username: true, webhookSubscribed: true, grantedScopes: true, loginType: true } });
 }
 
 export function ContactEmpty({ view }: { view: 'contacts' | 'inbox' }) {

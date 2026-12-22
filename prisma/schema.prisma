@@ -422,6 +422,11 @@ model InstagramConnection {
   member            PortalMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
   instagramId       String       @unique
   metaSubjectIdHash String       @unique
+  loginType         String       @default("INSTAGRAM")
+  clientBusinessId  String?
+  loginConfigId     String?
+  unifiedSubjectIdHash String?
+  legacyAuthorizationEndedAt DateTime?
   username          String
   encryptedToken    String
   expiresAt         DateTime
@@ -442,6 +447,8 @@ model InstagramConnection {
   flowKnowledge     FlowKnowledgeEntry[]
   flowProducts      FlowCatalogProduct[]
   flowApiKeys       FlowApiKey[]
+
+  @@index([unifiedSubjectIdHash])
 }
 
 // External API credentials are bound to an authorization generation and to

@@ -1,4 +1,4 @@
-import { instagramLoginConfig } from './instagram-login';
+import { instagramGraphRoot } from './instagram-login';
 import { normalizeInstagramKeyword, instagramMessagingWindowOpen } from './instagram-automation-events';
 
 // Meta's comment webhook timestamp is notification time, not creation time, and
@@ -6,12 +6,11 @@ import { normalizeInstagramKeyword, instagramMessagingWindowOpen } from './insta
 // and ownership of the media rather than sending private/public replies to a mention.
 export async function validateInstagramComment(event: {
   mediaId: string | null; text: string | null; externalId: string; senderId: string | null; authorizationAt: Date;
-  connection: { instagramId: string };
+  connection: { instagramId: string; loginType?: string };
 }, token: string) {
   if (!event.mediaId || !event.text || !/^\d{1,32}$/.test(event.externalId) || !/^\d{1,32}$/.test(event.mediaId)) return null;
-  const { version } = instagramLoginConfig();
   const get = async (id: string, fields: string) => {
-    const response = await fetch(`https://graph.instagram.com/${version}/${id}?${new URLSearchParams({ fields })}`, {
+    const response = await fetch(`${instagramGraphRoot(event.connection.loginType)}/${id}?${new URLSearchParams({ fields })}`, {
       headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) return null;

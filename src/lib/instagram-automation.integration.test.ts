@@ -58,12 +58,12 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
         member: { create: { id: memberId, email: `${memberId}@example.invalid` } },
         instagramId: accounts[index], metaSubjectIdHash: `test-${suffix}-${index}`, username: `test_${index}`,
         encryptedToken: sealToken(`token-${index}`, memberId), expiresAt: new Date(Date.now() + 86400_000), authorizedAt,
-        grantedScopes: [...INSTAGRAM_AUTOMATION_SCOPES], webhookSubscribed: true, automationEnabled: true,
+        loginType: index === 1 ? 'UNIFIED' : 'INSTAGRAM', grantedScopes: index === 1 ? ['instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments'] : [...INSTAGRAM_AUTOMATION_SCOPES], webhookSubscribed: true, automationEnabled: true,
         rules: { create: [{ kind: 'DM', keyword: 'info', responseText: `reply-${index}`, enabled: true }, { kind: 'COMMENT', keyword: 'info', responseText: `comment-reply-${index}`, publicReplyText: 'public-confirmation', enabled: true }] },
       },
     })));
     const dm = (accountId: string, externalId: string, message: string) => ({ accountId, kind: 'DM' as const, externalId, senderId: '999', mediaId: null, text: message, occurredAt: new Date(), deleted: false });
-    await Promise.all([ingestInstagramAutomationEvent(dm(accounts[0], 'same-mid', text)), ingestInstagramAutomationEvent(dm(accounts[1], 'same-mid', text)), ingestInstagramAutomationEvent(dm(accounts[0], 'same-mid', text))]);
+    await Promise.all([ingestInstagramAutomationEvent(dm(accounts[0], 'same-mid', text)), ingestInstagramAutomationEvent(dm(accounts[1], 'same-mid', text), 'UNIFIED'), ingestInstagramAutomationEvent(dm(accounts[0], 'same-mid', text))]);
     const rows = await portalDb.instagramAutomationEvent.findMany({ where: { connectionId: { in: [a.id, b.id] }, externalId: 'same-mid' } });
     expect(rows).toHaveLength(2);
     const crm = await portalDb.flowContact.findMany({ where: { connectionId: { in: [a.id, b.id] } }, include: { messages: true } });
@@ -73,8 +73,8 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
     const eventB = rows.find(row => row.connectionId === b.id)!;
     await Promise.all([processInstagramAutomationEvent(eventA.id), processInstagramAutomationEvent(eventA.id), processInstagramAutomationEvent(eventB.id)]);
     expect(mock.send.mock.calls).toHaveLength(2);
-    expect(mock.send).toHaveBeenCalledWith('token-0', accounts[0], { id: '999' }, 'Respuesta automática: reply-0');
-    expect(mock.send).toHaveBeenCalledWith('token-1', accounts[1], { id: '999' }, 'Respuesta automática: reply-1');
+    expect(mock.send).toHaveBeenCalledWith('token-0', accounts[0], { id: '999' }, 'Respuesta automática: reply-0', undefined, undefined, 'INSTAGRAM');
+    expect(mock.send).toHaveBeenCalledWith('token-1', accounts[1], { id: '999' }, 'Respuesta automática: reply-1', undefined, undefined, 'UNIFIED');
 
     await ingestInstagramAutomationEvent(dm(accounts[0], 'manual-mid', 'human please'));
     const manual = await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { connectionId_kind_externalId: { connectionId: a.id, kind: 'DM', externalId: 'manual-mid' } } });
@@ -111,11 +111,11 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
       .mockResolvedValueOnce(Response.json({ id: '555', text, timestamp: occurredAt.toISOString(), media: { id: '666' }, from: { id: '999' } }))
       .mockResolvedValueOnce(Response.json({ id: '666', owner: { id: accounts[1] } }));
     vi.stubGlobal('fetch', fetchMock);
-    await ingestInstagramAutomationEvent({ accountId: accounts[1], kind: 'COMMENT', externalId: '555', senderId: '999', mediaId: '666', text, occurredAt, deleted: false });
+    await ingestInstagramAutomationEvent({ accountId: accounts[1], kind: 'COMMENT', externalId: '555', senderId: '999', mediaId: '666', text, occurredAt, deleted: false }, 'UNIFIED');
     const comment = await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { connectionId_kind_externalId: { connectionId: b.id, kind: 'COMMENT', externalId: '555' } } });
     expect(await processInstagramAutomationEvent(comment.id)).toBe('SENT');
-    expect(mock.send).toHaveBeenCalledWith('token-1', accounts[1], { comment_id: '555' }, 'Respuesta automática: comment-reply-1');
-    expect(mock.publicReply).toHaveBeenCalledExactlyOnceWith('token-1', '555', 'public-confirmation');
+    expect(mock.send).toHaveBeenCalledWith('token-1', accounts[1], { comment_id: '555' }, 'Respuesta automática: comment-reply-1', undefined, undefined, 'UNIFIED');
+    expect(mock.publicReply).toHaveBeenCalledExactlyOnceWith('token-1', '555', 'public-confirmation', 'UNIFIED');
 
     // Disconnection/authorization removal invalidates all tenant data and jobs,
     // while the other customer's independent rules and delivery records survive.

@@ -11,7 +11,8 @@ import { FlowSectionNav, FlowSequences, FlowStarters } from './flow-starters';
 import { KnowledgePanel, CatalogPanel } from './knowledge-panel';
 import { FlowAnalytics } from './flow-analytics';
 import { IntegrationsPanel } from './integrations-panel';
-import { instagramLoginConfig, INSTAGRAM_BASIC_SCOPE, INSTAGRAM_PUBLISH_SCOPE } from '@/lib/instagram-login';
+import { instagramLoginConfig, hasInstagramBasicScope, INSTAGRAM_PUBLISH_SCOPE } from '@/lib/instagram-login';
+import { instagramUnifiedConfig } from '@/lib/instagram-unified-login';
 import { instagramPortalOriginForHost } from '@/lib/instagram-portal-origin';
 import AutomationPanel, { ActivityPanel, card, displayDate, EmptyActivity, primaryButton } from './automation-panel';
 import DashboardShell, { dashboardHref, type DashboardView } from './dashboard-shell';
@@ -22,6 +23,11 @@ export const dynamic = 'force-dynamic';
 
 const messages: Record<string, string> = {
   connected: 'Cuenta conectada. Perfil obtenido de la API de Instagram. Comprobá los permisos y habilitá la recepción para comenzar.',
+  unified_connected: 'La cuenta se conectó con el acceso unificado de Meta. Revisá la recepción y volvé a activar las automatizaciones cuando estén listas.',
+  unified_multiple_accounts: 'Elegí una sola cuenta profesional durante la autorización de Meta. Volvé a intentar.',
+  unified_account_mismatch: 'Seleccioná la misma cuenta de Instagram que ya tenés conectada. Tus datos y automatizaciones se conservaron.',
+  unified_insufficient_permissions: 'Meta no concedió los permisos de perfil, mensajes y comentarios necesarios. Volvé a autorizar la conexión.',
+  unified_failed: 'No pudimos completar el acceso unificado de Meta. Revisá la configuración y los permisos de tu cuenta.',
   refreshed: 'Información actualizada desde Instagram.',
   disconnected: 'Conexión, token, reglas e historial eliminados del portal. Para retirar también la autorización en Instagram, seguí los pasos indicados en Configuración.',
   configuration: 'El administrador debe completar la configuración de Instagram Login.',
@@ -59,7 +65,7 @@ export default async function InstagramPage({ searchParams }: { searchParams: Pr
     searchParams,
     review ? portalDb.reviewPublication.findUnique({ where: { memberId: session.memberId } }) : null,
     portalDb.instagramConnection.findUnique({ where: { memberId: context.ownerId }, select: {
-      id: true, username: true, instagramId: true, expiresAt: true, authorizedAt: true, updatedAt: true, grantedScopes: true,
+      id: true, username: true, instagramId: true, expiresAt: true, loginType: true, clientBusinessId: true, authorizedAt: true, updatedAt: true, grantedScopes: true,
       webhookSubscribed: true, automationEnabled: true,
       flowAutomations: { where: { enabled: true, publishedVersionId: { not: null } }, select: { id: true } },
       flowAiSettings: { select: { enabled: true } },
@@ -79,13 +85,16 @@ export default async function InstagramPage({ searchParams }: { searchParams: Pr
     view = 'settings';
   }
   const groups = connection && view === 'overview' ? await portalDb.instagramAutomationEvent.groupBy({ by: ['kind', 'status'], where: { connectionId: connection.id, createdAt: { gte: since } }, _count: { _all: true } }) : [];
-  let configured = true;
-  try {
-    const origin = instagramPortalOriginForHost((await headers()).get('host'));
-    if (!origin) throw new Error('Invalid portal origin');
-    instagramLoginConfig(origin);
-  } catch { configured = false; }
-  const connected = Boolean(connection && connection.expiresAt > now && connection.grantedScopes.includes(INSTAGRAM_BASIC_SCOPE));
+  let configured = false;
+  let unifiedConfigured = false;
+  const origin = instagramPortalOriginForHost((await headers()).get('host'));
+  if (origin) {
+    try { instagramLoginConfig(origin); configured = true; } catch { /* Legacy authorization unavailable. */ }
+    if (!review) {
+      try { instagramUnifiedConfig(origin); unifiedConfigured = true; } catch { /* Optional Unified Login configuration. */ }
+    }
+  }
+  const connected = Boolean(connection && connection.expiresAt > now && hasInstagramBasicScope(connection.grantedScopes, connection.loginType));
   const statusMessage = typeof status === 'string' && Object.hasOwn(messages, status) ? messages[status] : undefined;
   const clientConnection = connection;
   const connectedScope = connection ? { connectionId: connection.id, workspaceId: context.workspaceId } : null;
@@ -94,11 +103,11 @@ export default async function InstagramPage({ searchParams }: { searchParams: Pr
   const needsConnection = ['knowledge', 'catalog', 'analytics'].includes(view) && !connection;
   return <DashboardShell allowedViews={allowedViews} workspaceSwitcher={!review && <WorkspaceSwitcher context={context} workspaces={workspaces} />} view={view} review={review} email={session.member.email} username={connection?.username} connected={connected} reviewExpiresAt={session.member.reviewExpiresAt ? displayDate(session.member.reviewExpiresAt) : undefined} subtitle={view === 'flows' ? '' : subtitles[view]}>
     {statusMessage && <p role="status" className="rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-3 text-sm leading-relaxed text-indigo-100">{statusMessage}</p>}
-    {!configured && <p role="alert" className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/8 p-4 text-sm text-amber-200"><CircleAlert className="size-5 shrink-0" />Conexión no disponible. Falta configuración del servidor.</p>}
+    {!(configured || unifiedConfigured) && <p role="alert" className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/8 p-4 text-sm text-amber-200"><CircleAlert className="size-5 shrink-0" />Conexión no disponible. Falta configuración del servidor.</p>}
     {view === 'overview' && <Overview connection={clientConnection} now={now} groups={groups} review={review} isOwner={isOwner} canManage={canManage} email={session.member.email} />}
     {view === 'automations' && (connection ? <AutomationPanel key={`${connection.id}:${connection.authorizedAt.toISOString()}`} connection={clientConnection!} now={now} /> : <section className={card}><div className="flex flex-col items-center gap-3 px-4 py-9 text-center"><span className="grid size-14 place-items-center rounded-2xl bg-indigo-500/10 text-indigo-300"><Workflow className="size-7" /></span><h2 className="text-lg font-semibold text-white">Conectá Instagram para crear automatizaciones</h2><p className="max-w-sm text-sm leading-relaxed text-slate-400">Vinculá tu cuenta profesional y configurá la recepción para crear reglas de mensajes y comentarios.</p><Link href={dashboardHref('settings')} className={primaryButton}><Camera className="size-4" />Conectar Instagram</Link></div></section>)}
     {view === 'activity' && (connection ? <ActivityPanel connection={connection} now={now} filter={filter} /> : <section className={card}><EmptyActivity /></section>)}
-    {view === 'settings' && <AccountSettings connection={connection} configured={configured} now={now} />}
+    {view === 'settings' && <AccountSettings connection={connection} configured={configured} unifiedConfigured={unifiedConfigured} now={now} />}
     {view === 'team' && <WorkspaceSettings context={context} />}
     {view === 'inbox' && <InboxPanel connectionId={connection?.id ?? null} contactId={contact} page={page} query={q} filter={filter} threadPage={threadPage} segment={typeof segment === 'string' ? segment : undefined} />}
     {view === 'contacts' && <ContactsPanel connectionId={connection?.id ?? null} contactId={contact} page={page} query={q} filter={filter} segment={typeof segment === 'string' ? segment : undefined} />}

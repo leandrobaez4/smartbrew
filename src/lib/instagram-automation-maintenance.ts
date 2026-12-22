@@ -68,10 +68,13 @@ export async function maintainInstagramAutomations(now = new Date()) {
     data: { automationEnabled: false },
   });
 
-  // The exchange produces 60-day tokens. Refresh well before expiration so the
+  // Instagram Login produces 60-day tokens. Refresh well before expiration so the
   // current token is old enough to satisfy Meta's 24-hour requirement.
+  // Unified Login uses a separate business integration token. Never send it
+  // to the Instagram User-token refresh endpoint.
   const connections = await portalDb.instagramConnection.findMany({
     where: {
+      loginType: 'INSTAGRAM',
       expiresAt: { gt: now, lte: new Date(now.getTime() + 14 * DAY) },
       member: { disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: now }, reviewTokenHash: { not: null } }] },
     },
@@ -85,7 +88,7 @@ export async function maintainInstagramAutomations(now = new Date()) {
     try {
       const token = await refreshInstagramAccessToken(openToken(connection.encryptedToken, connection.memberId));
       const updated = await portalDb.instagramConnection.updateMany({
-        where: { id: connection.id, memberId: connection.memberId, authorizedAt: connection.authorizedAt, encryptedToken: connection.encryptedToken,
+        where: { id: connection.id, memberId: connection.memberId, loginType: 'INSTAGRAM', authorizedAt: connection.authorizedAt, encryptedToken: connection.encryptedToken,
           member: { disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: now }, reviewTokenHash: { not: null } }] } },
         data: { encryptedToken: sealToken(token.token, connection.memberId), expiresAt: token.expiresAt },
       });
