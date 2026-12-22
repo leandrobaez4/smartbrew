@@ -38,7 +38,7 @@ export function FlowAuthShell({ children, title, description }: { children: Reac
     <main className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col px-5 sm:px-10 lg:px-14 xl:px-20">
       <header className="flex min-h-24 items-center justify-between gap-4 border-b border-slate-800/90 py-5">
         <FlowBrand href="/portal/login" />
-        <a className="hidden items-center gap-1.5 rounded-lg text-sm text-slate-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400 sm:inline-flex" href="https://www.smartbrew.tech/">SmartBrew <ArrowUpRight size={14} aria-hidden="true" /></a>
+        <a className="inline-flex items-center gap-1.5 rounded-lg text-sm text-slate-400 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400" href="https://flow.smartbrew.tech/">Sitio de Flow <ArrowUpRight size={14} aria-hidden="true" /></a>
       </header>
       <div className="grid flex-1 items-center gap-14 py-12 lg:grid-cols-[minmax(0,1fr)_minmax(400px,520px)] lg:gap-20 lg:py-16 xl:gap-28">
         <section className="order-1 lg:order-2" aria-labelledby="flow-access-title">

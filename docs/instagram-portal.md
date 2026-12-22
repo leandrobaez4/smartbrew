@@ -82,10 +82,10 @@ del bot existente. Se rechaza conectar el INSTAGRAM_ACCOUNT_ID reservado del bot
   `INSTAGRAM_FLOW_ORIGIN=https://flow.smartbrew.tech` y volver a desplegar.
   Las invitaciones nuevas apuntarán a Flow. Los enlaces anteriores y la revisión
   de Meta seguirán disponibles en el dominio original.
-- Abrir `https://flow.smartbrew.tech` para confirmar que redirige al portal,
-  iniciar sesión y conectar Instagram. Verificar que Instagram devuelve al
-  navegador a Flow y que el acceso se conserva tras la redirección. La sesión
-  se mantiene en la cookie del dominio en el que se inició.
+- Abrir `https://flow.smartbrew.tech` para confirmar que muestra el sitio de
+  presentación, entrar al portal desde «Iniciar sesión» y conectar Instagram.
+  Verificar que Instagram devuelve al navegador a Flow y que el acceso se conserva
+  tras la redirección. La sesión se mantiene en la cookie del dominio en el que se inició.
 
 ## Prueba manual obligatoria (no validada contra Meta todavía)
 
