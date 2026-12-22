@@ -2,7 +2,8 @@
 
 import { Prisma, type InstagramConnection } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
-import { requirePortal, portalDb } from '@/lib/portal';
+import { portalDb } from '@/lib/portal';
+import { requirePersonalFlowWorkspace } from '@/lib/flow-workspace';
 import { openToken } from '@/lib/portal-crypto';
 import { hasAutomationScopes, instagramProfile } from '@/lib/instagram-login';
 import { instagramSubjectHash } from '../../../lib/instagram-signed-request';
@@ -47,10 +48,15 @@ function refreshPortal() {
 
 // Serialize configuration writes with connection replacement, revocation and
 // the worker's claim. Never update a connection selected by the browser alone.
+async function hasActiveAutomations(tx: Prisma.TransactionClient, connectionId: string) {
+  if (await tx.instagramAutomationRule.count({ where: { connectionId, enabled: true } })) return true;
+  return Boolean(await tx.flowAutomation.count({ where: { connectionId, enabled: true, publishedVersionId: { not: null } } }));
+}
+
 async function withConnection<T>(memberId: string, ref: ConnectionRef, run: (tx: Prisma.TransactionClient, connection: InstagramConnection) => Promise<T>) {
   return portalDb.$transaction(async tx => {
     const active = await tx.portalMember.updateMany({
-      where: { id: memberId, disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] },
+      where: { id: memberId, disabled: false, ownsFlowWorkspace: true, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] },
       data: { loginAttempts: { increment: 0 } },
     });
     if (!active.count) throw Error(changed);
@@ -65,7 +71,7 @@ function knownError(error: unknown) {
 }
 
 export async function connectInstagramAutomation(_state: FormState, form: FormData): Promise<FormState> {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   const ref = connectionRef(form);
   if (!ref || field(form, 'confirm') !== 'yes') return { message: 'Confirmá la recepción de mensajes y comentarios de la cuenta conectada.' };
   if (!servicesReady()) return { message: unavailableQueue };
@@ -95,7 +101,7 @@ export async function connectInstagramAutomation(_state: FormState, form: FormDa
 }
 
 export async function setInstagramAutomationEnabled(_state: FormState, form: FormData): Promise<FormState> {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   const ref = connectionRef(form);
   const requested = field(form, 'enabled');
   if (!ref || !['yes', 'no'].includes(requested)) return { message: changed };
@@ -105,18 +111,18 @@ export async function setInstagramAutomationEnabled(_state: FormState, form: For
     await withConnection(session.memberId, ref, async (tx, connection) => {
       if (enabled && (!readyToSubscribe(connection) || !connection.webhookSubscribed)) throw Error(unavailable);
       if (enabled && !servicesReady()) throw Error(unavailableQueue);
-      if (enabled && !await tx.instagramAutomationRule.count({ where: { connectionId: connection.id, enabled: true } })) throw Error('no_active_rules');
+      if (enabled && !await hasActiveAutomations(tx, connection.id)) throw Error('no_active_rules');
       await tx.instagramConnection.update({ where: { id: connection.id }, data: { automationEnabled: enabled } });
     });
     refreshPortal();
     return { message: enabled ? 'Respuestas automáticas activadas.' : 'Respuestas automáticas pausadas. Podés seguir respondiendo manualmente.', success: true };
   } catch (error) {
-    return { message: error instanceof Error && error.message === 'no_active_rules' ? 'Activá al menos una regla antes de habilitar la automatización.' : knownError(error) };
+    return { message: error instanceof Error && error.message === 'no_active_rules' ? 'Activá al menos una regla o publicá un flujo antes de habilitar la automatización.' : knownError(error) };
   }
 }
 
 export async function saveInstagramAutomationRule(_state: FormState, form: FormData): Promise<FormState> {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   const ref = connectionRef(form);
   if (!ref) return { message: changed };
   const kind = field(form, 'kind');
@@ -143,7 +149,7 @@ export async function saveInstagramAutomationRule(_state: FormState, form: FormD
         if (await tx.instagramAutomationRule.count({ where: { connectionId: connection.id } }) >= 30) throw Error('rule_limit');
         await tx.instagramAutomationRule.create({ data: { ...data, connectionId: connection.id } });
       }
-      if (connection.automationEnabled && !await tx.instagramAutomationRule.count({ where: { connectionId: connection.id, enabled: true } })) {
+      if (connection.automationEnabled && !await hasActiveAutomations(tx, connection.id)) {
         await tx.instagramConnection.update({ where: { id: connection.id }, data: { automationEnabled: false } });
       }
     });
@@ -156,7 +162,7 @@ export async function saveInstagramAutomationRule(_state: FormState, form: FormD
 }
 
 export async function removeInstagramAutomationRule(_state: FormState, form: FormData): Promise<FormState> {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   const ref = connectionRef(form);
   const id = field(form, 'ruleId');
   const ruleVersion = field(form, 'ruleVersion');
@@ -167,7 +173,7 @@ export async function removeInstagramAutomationRule(_state: FormState, form: For
     await withConnection(session.memberId, ref, async (tx, connection) => {
       const removed = await tx.instagramAutomationRule.deleteMany({ where: { id, connectionId: connection.id, updatedAt: new Date(ruleVersion) } });
       if (!removed.count) throw Error(changed);
-      if (connection.automationEnabled && !await tx.instagramAutomationRule.count({ where: { connectionId: connection.id, enabled: true } })) {
+      if (connection.automationEnabled && !await hasActiveAutomations(tx, connection.id)) {
         await tx.instagramConnection.update({ where: { id: connection.id }, data: { automationEnabled: false } });
       }
     });
@@ -179,7 +185,7 @@ export async function removeInstagramAutomationRule(_state: FormState, form: For
 }
 
 export async function manualInstagramReply(_state: FormState, form: FormData): Promise<FormState> {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   const ref = connectionRef(form);
   const eventId = field(form, 'eventId');
   const text = field(form, 'responseText').trim();

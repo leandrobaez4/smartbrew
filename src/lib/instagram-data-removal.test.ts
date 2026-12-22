@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   deleteSessions: vi.fn(),
   deleteConnection: vi.fn(),
   deleteEvents: vi.fn(),
+  deleteContacts: vi.fn(), deleteRuns: vi.fn(), deleteLinks: vi.fn(),
   disableMember: vi.fn(),
   guardUpsert: vi.fn(),
   guardUpdate: vi.fn(),
@@ -38,6 +39,7 @@ function tx() {
   return {
     instagramConnection: { findUnique: m.connection, deleteMany: m.deleteConnection },
     instagramAutomationEvent: { deleteMany: m.deleteEvents },
+    flowContact: { deleteMany: m.deleteContacts }, flowRun: { deleteMany: m.deleteRuns }, flowTrackedLink: { deleteMany: m.deleteLinks },
     reviewPublication: { findMany: m.review, deleteMany: m.deleteReviews },
     portalSession: { deleteMany: m.deleteSessions },
     portalMember: { updateMany: m.disableMember },
@@ -58,6 +60,9 @@ beforeEach(() => {
   m.deleteSessions.mockResolvedValue({ count: 1 });
   m.deleteConnection.mockResolvedValue({ count: 1 });
   m.deleteEvents.mockResolvedValue({ count: 0 });
+  m.deleteContacts.mockResolvedValue({ count: 0 });
+  m.deleteRuns.mockResolvedValue({ count: 0 });
+  m.deleteLinks.mockResolvedValue({ count: 0 });
   m.disableMember.mockResolvedValue({ count: 1 });
   m.guardUpsert.mockResolvedValue({ revokedAt, reason: 'delete' });
   m.guardUpdate.mockResolvedValue({});
@@ -149,6 +154,9 @@ it('removes retained events of a previous authorization without disconnecting th
   m.deleteEvents.mockResolvedValue({ count: 3 });
   expect(await removeInstagramData(subjectId, 'delete', context)).toMatchObject({ matched: true });
   expect(m.deleteEvents).toHaveBeenCalledWith({ where: { connectionId: 'current-connection', authorizationAt: { lte: revokedAt } } });
+  expect(m.deleteContacts).toHaveBeenCalledWith({ where: { connectionId: 'current-connection', authorizationAt: { lte: revokedAt } } });
+  expect(m.deleteRuns).toHaveBeenCalledWith({ where: { connectionId: 'current-connection', authorizationAt: { lte: revokedAt } } });
+  expect(m.deleteLinks).toHaveBeenCalledWith({ where: { automation: { connectionId: 'current-connection' }, authorizationAt: { lte: revokedAt } } });
   expect(m.deleteConnection).not.toHaveBeenCalled();
   expect(m.deleteSessions).not.toHaveBeenCalled();
 });

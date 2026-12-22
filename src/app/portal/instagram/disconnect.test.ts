@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ auth: vi.fn(), transaction: vi.fn(), member: vi.fn(), find: vi.fn(), sessions: vi.fn(), remove: vi.fn(), revalidate: vi.fn() }));
+vi.mock('@/lib/flow-workspace', () => ({ requirePersonalFlowWorkspace: m.auth }));
 vi.mock('@/lib/portal', () => ({ requirePortal: m.auth, portalDb: { $transaction: m.transaction }, endPortalSession: vi.fn() }));
 vi.mock('@/lib/portal-crypto', () => ({ hashSecret: vi.fn(), randomSecret: vi.fn(), openToken: vi.fn() }));
 vi.mock('@/lib/instagram-login', () => ({ authorizationUrl: vi.fn(), instagramProfile: vi.fn() }));

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), transaction: vi.fn(), member: vi.fn(), connection: vi.fn(), pause: vi.fn(), session: vi.fn(), authorizationUrl: vi.fn(), headers: vi.fn() }));
+vi.mock('@/lib/flow-workspace', () => ({ requirePersonalFlowWorkspace: mocks.auth }));
 vi.mock('@/lib/portal', () => ({ requirePortal: mocks.auth, portalDb: { $transaction: mocks.transaction }, endPortalSession: vi.fn() }));
 vi.mock('@/lib/portal-crypto', () => ({ randomSecret: () => 'test-state', hashSecret: (state: string) => `hashed-${state}`, openToken: vi.fn() }));
 vi.mock('@/lib/instagram-login', () => ({ authorizationUrl: mocks.authorizationUrl, instagramProfile: vi.fn(), INSTAGRAM_OAUTH_STATE_TTL_MS: 600000 }));

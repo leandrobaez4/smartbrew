@@ -90,7 +90,8 @@ function parseMessage(accountId: string, candidate: unknown, now: Date): Instagr
   if (!instagramMessagingWindowOpen('DM', occurredAt, now)) return null;
   // Preserve a metadata-only inbound message in the human inbox for attachments;
   // attachments, URLs and unsupported payloads are never used to trigger automation.
-  return { accountId, kind: 'DM', externalId, senderId, mediaId: null, text: message.is_unsupported === true ? null : inputText(message.text), occurredAt, deleted };
+  const storyId = record(record(message.reply_to)?.story)?.id;
+  return { accountId, kind: 'DM', externalId, senderId, mediaId: numericId(storyId) ? storyId : null, text: message.is_unsupported === true ? null : inputText(message.text), occurredAt, deleted };
 }
 
 export function parseInstagramAutomationEvents(body: unknown, now = new Date()): InstagramInboundEvent[] {

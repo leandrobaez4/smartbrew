@@ -36,6 +36,7 @@ export async function requirePortal() {
 
 export async function startPortalSession(memberId: string, accessDeadline?: Date) {
   const jar = await cookies();
+  jar.delete('smartbrew_flow_workspace');
   const old = jar.get(cookieName)?.value;
   if (old) await portalDb.portalSession.deleteMany({ where: { tokenHash: hashSecret(old) } });
   const token = randomSecret();
@@ -50,4 +51,5 @@ export async function endPortalSession() {
   const token = jar.get(cookieName)?.value;
   if (token) await portalDb.portalSession.deleteMany({ where: { tokenHash: hashSecret(token) } });
   jar.delete(cookieName);
+  jar.delete('smartbrew_flow_workspace');
 }

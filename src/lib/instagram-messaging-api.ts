@@ -1,3 +1,4 @@
+import { validInstagramButtonMessage, type InstagramUrlButton } from './instagram-message-buttons';
 import { instagramLoginConfig } from './instagram-login';
 
 export class InstagramMessagingError extends Error {
@@ -70,10 +71,15 @@ export async function subscribeInstagramAutomation(token: string, accountId: str
   if (response.success !== true) throw new InstagramMessagingError('subscription_not_confirmed', true);
 }
 
-export async function sendInstagramMessage(token: string, accountId: string, recipient: { id: string } | { comment_id: string }, text: string) {
+export async function sendInstagramMessage(token: string, accountId: string, recipient: { id: string } | { comment_id: string }, text: string, quickReplies?: readonly string[], urlButtons?: readonly InstagramUrlButton[]) {
   validateText(text);
+  if (quickReplies?.length && (!('id' in recipient) || quickReplies.length > 4 || quickReplies.some(label => !label.trim() || label.length > 20))) throw new InstagramMessagingError('invalid_text', false);
+  if (urlButtons?.length && (!('id' in recipient) || quickReplies?.length || !validInstagramButtonMessage(text, urlButtons))) throw new InstagramMessagingError('invalid_text', false);
   const destination = 'id' in recipient ? { id: accountNode(recipient.id) } : { comment_id: accountNode(recipient.comment_id) };
-  const response = await post(token, metaUrl(`${accountNode(accountId)}/messages`), { recipient: destination, message: { text } });
+  const message = urlButtons?.length
+    ? { attachment: { type: 'template', payload: { template_type: 'button', text, buttons: urlButtons.map(({ title, url }) => ({ type: 'web_url', title, url })) } } }
+    : { text, ...(quickReplies?.length ? { quick_replies: quickReplies.map(title => ({ content_type: 'text', title, payload: title })) } : {}) };
+  const response = await post(token, metaUrl(`${accountNode(accountId)}/messages`), { recipient: destination, message });
   if (typeof response.message_id !== 'string' || !response.message_id || response.message_id.length > 1024) {
     throw new InstagramMessagingError('uncertain_result', true);
   }

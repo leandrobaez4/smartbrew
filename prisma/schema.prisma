@@ -328,11 +328,59 @@ model PortalMember {
   reviewTokenHash String?              @unique
   reviewExpiresAt DateTime?
   disabled        Boolean              @default(false)
+  ownsFlowWorkspace Boolean            @default(true)
   loginAttempts   Int                  @default(0)
   loginWindowEnd  DateTime?
   createdAt       DateTime             @default(now())
   sessions        PortalSession[]
   connection      InstagramConnection?
+  ownedFlowWorkspace FlowWorkspace?
+  flowMemberships FlowWorkspaceMembership[]
+}
+
+enum FlowWorkspaceRole {
+  OWNER
+  ADMIN
+  EDITOR
+  AGENT
+  VIEWER
+}
+
+// A workspace's immutable ID remains the original Instagram credential owner.
+// Existing owner-based connections and their encryption AAD stay compatible.
+model FlowWorkspace {
+  id          String @id
+  owner       PortalMember @relation(fields: [id], references: [id], onDelete: Cascade)
+  name        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  memberships FlowWorkspaceMembership[]
+  invitations FlowWorkspaceInvitation[]
+}
+
+model FlowWorkspaceMembership {
+  workspaceId String
+  workspace   FlowWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  memberId    String
+  member      PortalMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role        FlowWorkspaceRole
+  createdAt   DateTime @default(now())
+
+  @@id([workspaceId, memberId])
+  @@index([memberId])
+}
+
+model FlowWorkspaceInvitation {
+  workspaceId String
+  workspace   FlowWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email       String
+  role        FlowWorkspaceRole
+  tokenHash   String @unique
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@id([workspaceId, email])
+  @@index([expiresAt])
 }
 
 model PortalSession {
@@ -360,8 +408,51 @@ model InstagramConnection {
   grantedScopes     String[]     @default([])
   webhookSubscribed Boolean      @default(false)
   automationEnabled Boolean      @default(false)
+  flowAutomations   FlowAutomation[]
+  flowRuns          FlowRun[]
   rules             InstagramAutomationRule[]
   events            InstagramAutomationEvent[]
+  contacts          FlowContact[]
+  flowAiSettings    FlowAiSettings?
+  flowKnowledge     FlowKnowledgeEntry[]
+  flowProducts      FlowCatalogProduct[]
+}
+
+model FlowAiSettings {
+  connectionId String @id
+  connection   InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  enabled      Boolean @default(false)
+  updatedAt    DateTime @updatedAt
+}
+
+model FlowKnowledgeEntry {
+  id           String @id @default(cuid())
+  connectionId String
+  connection   InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  question     String
+  answer       String
+  enabled      Boolean @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([connectionId])
+}
+
+model FlowCatalogProduct {
+  id           String @id @default(cuid())
+  connectionId String
+  connection   InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  name         String
+  description  String
+  price        String?
+  availability String?
+  url          String
+  mediaId      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([connectionId, mediaId])
+  @@index([connectionId])
 }
 
 // The reserved SmartBrew account uses its existing bot and publication flows.
@@ -421,12 +512,161 @@ model InstagramAutomationEvent {
   errorCode         String?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
+  inboxMessages     FlowInboxMessage[]
 
   @@unique([connectionId, kind, externalId])
   @@index([connectionId, createdAt])
   @@index([createdAt])
   @@index([status, updatedAt])
   @@index([status, occurredAt])
+}
+
+// DM identities are scoped to both the professional connection and the
+// authorization generation. Commenter identities are never assumed to match.
+model FlowContact {
+  id                String              @id @default(cuid())
+  connectionId      String
+  connection        InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  instagramScopedId String
+  authorizationAt   DateTime
+  displayName       String?
+  notes             String              @default("")
+  tags              String[]            @default([])
+  fields            Json                @default("{}")
+  status            String              @default("OPEN")
+  unread            Boolean             @default(true)
+  automationPaused  Boolean             @default(false)
+  assignedMemberId  String?
+  lastInboundAt     DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  messages          FlowInboxMessage[]
+
+  @@unique([connectionId, instagramScopedId, authorizationAt])
+  @@index([connectionId, authorizationAt, lastInboundAt])
+}
+
+model FlowInboxMessage {
+  id              String                    @id @default(cuid())
+  contactId       String
+  contact         FlowContact               @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  authorizationAt DateTime
+  sourceKey       String
+  direction       String
+  origin          String
+  text            String?
+  status          String
+  eventId         String?
+  event           InstagramAutomationEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  metaMessageId   String?
+  occurredAt      DateTime
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@unique([contactId, sourceKey])
+  @@index([contactId, occurredAt])
+  @@index([eventId])
+  @@index([createdAt])
+  @@index([status, updatedAt])
+}
+
+model FlowAutomation {
+  id                 String              @id @default(cuid())
+  connectionId       String
+  connection         InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  title              String
+  draft              Json
+  enabled            Boolean             @default(false)
+  publishedVersionId String?             @unique
+  publishedVersion   FlowVersion?        @relation("PublishedFlowVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  versions           FlowVersion[]       @relation("AutomationVersions")
+  runs               FlowRun[]
+  trackedLinks       FlowTrackedLink[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([connectionId, enabled])
+}
+
+// A destination belongs to a published automation/authorization, never to a
+// contact. Requests increment daily totals without storing visitor metadata.
+model FlowTrackedLink {
+  id                String         @id
+  automationId      String
+  automation        FlowAutomation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  authorizationAt   DateTime
+  destination       String
+  destinationHash   String
+  createdAt         DateTime       @default(now())
+  clicks            FlowLinkClickDay[]
+
+  @@unique([automationId, authorizationAt, destinationHash])
+}
+
+model FlowLinkClickDay {
+  linkId String
+  link   FlowTrackedLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  day    DateTime
+  count  Int             @default(0)
+
+  @@id([linkId, day])
+  @@index([day])
+}
+
+model FlowVersion {
+  id             String          @id @default(cuid())
+  automationId   String
+  automation     FlowAutomation  @relation("AutomationVersions", fields: [automationId], references: [id], onDelete: Cascade)
+  publishedFor   FlowAutomation? @relation("PublishedFlowVersion")
+  number         Int
+  graph          Json
+  createdAt      DateTime        @default(now())
+  runs           FlowRun[]
+
+  @@unique([automationId, number])
+}
+
+model FlowRun {
+  id                String              @id @default(cuid())
+  automationId      String
+  automation        FlowAutomation      @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  versionId         String
+  version           FlowVersion         @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  connectionId      String
+  connection        InstagramConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  sourceEventId     String              @unique
+  currentEventId    String              @unique
+  participantId     String?
+  authorizationAt   DateTime
+  lastInteractionAt DateTime
+  currentNode       String?
+  lastText          String?
+  status            String              @default("READY")
+  dueAt             DateTime?
+  sequence          Int                 @default(0)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  steps             FlowStepRun[]
+
+  @@index([connectionId, participantId, authorizationAt, status])
+  @@index([status, dueAt])
+  @@index([connectionId, createdAt])
+}
+
+model FlowStepRun {
+  id            String   @id @default(cuid())
+  runId         String
+  run           FlowRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  nodeId        String
+  sequence      Int
+  status        String
+  metaMessageId String?
+  errorCode     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([runId, sequence])
+  @@index([runId, status])
 }
 
 // Serializes OAuth completion with Meta revocation/deletion callbacks without

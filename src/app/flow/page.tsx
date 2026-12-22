@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, Camera, ChartNoAxesColumnIncreasing,
+  ArrowDown, ArrowRight, ArrowUpRight, BrainCircuit, Camera,
   Check, ChevronDown, CircleCheck, Headphones, LayoutDashboard, Link2,
   MessageCircle, MessagesSquare, Plus, Send, ShieldCheck, ShoppingBag,
-  SlidersHorizontal, Store, Workflow, Zap,
+  SlidersHorizontal, Store, UsersRound, Workflow, Zap,
 } from 'lucide-react';
 import styles from './page.module.css';
 
@@ -63,15 +63,30 @@ const featureCards = [
     copy: 'Definí tus propias reglas. El reconocimiento de expresiones frecuentes y errores de escritura ayuda a detectar lo que te están pidiendo.',
   },
   {
-    icon: ChartNoAxesColumnIncreasing,
-    title: 'Toda tu actividad, en un solo lugar',
-    copy: 'Consultá las interacciones, los resultados de tus respuestas y los mensajes pendientes. Respondé manualmente cuando haga falta.',
+    icon: Camera,
+    title: 'Historias que generan oportunidades',
+    copy: 'Respondé a reacciones o palabras de tus historias y compartí enlaces con botones desde el DM.',
+  },
+  {
+    icon: Workflow,
+    title: 'Conversaciones a tu medida',
+    copy: 'Empezá con una plantilla o creá un flujo con preguntas, condiciones, etiquetas y demoras programadas.',
+  },
+  {
+    icon: BrainCircuit,
+    title: 'Respuestas con IA',
+    copy: 'Prepará el conocimiento de tu negocio y activá el reconocimiento inteligente de consultas para encontrar una respuesta aprobada.',
+  },
+  {
+    icon: UsersRound,
+    title: 'Equipo, contactos e Inbox',
+    copy: 'Organizá los datos de tus contactos, asigná conversaciones y respondé personalmente cuando haga falta.',
   },
 ];
 
 const steps = [
   { icon: Camera, title: 'Conectá Instagram', copy: 'Vinculá tu cuenta profesional a través de la autorización de Instagram.' },
-  { icon: SlidersHorizontal, title: 'Configurá tus reglas', copy: 'Elegí las palabras clave y redactá las respuestas de tu negocio.' },
+  { icon: SlidersHorizontal, title: 'Elegí una automatización', copy: 'Usá una plantilla o diseñá tu flujo con los mensajes, enlaces y preguntas de tu negocio.' },
   { icon: Zap, title: 'Activá y seguí los resultados', copy: 'Habilitá las automatizaciones y revisá su actividad desde tu dashboard.' },
 ];
 
@@ -84,8 +99,8 @@ const cases = [
 const questions = [
   { question: '¿Cómo puedo acceder a SmartBrew Flow?', answer: 'En esta etapa el acceso se habilita por invitación. Si ya tenés una, podés ingresar o activarla desde la pantalla de acceso.' },
   { question: '¿Qué cuenta de Instagram necesito?', answer: 'Una cuenta profesional de Instagram (empresa o creador). Durante la etapa de acceso por invitación, la conexión también depende de los permisos habilitados por Meta para cada cuenta.' },
-  { question: '¿Necesito saber programar?', answer: 'Podés crear reglas desde el dashboard eligiendo el tipo de interacción, una palabra clave y el texto de la respuesta. También podés editarlas, pausarlas o eliminarlas.' },
-  { question: '¿Puedo responder personalmente?', answer: 'Sí. Desde la actividad podés consultar mensajes directos pendientes y responder de forma manual dentro de la ventana de mensajería habilitada por Instagram.' },
+  { question: '¿Necesito saber programar?', answer: 'Creá una automatización con el asistente de plantillas o conectá pasos en el editor visual. Podés probar el recorrido, guardar un borrador, publicar y pausar el flujo.' },
+  { question: '¿Puedo responder personalmente?', answer: 'Sí. Desde Inbox podés consultar una conversación, asignarla a tu equipo, pausar las respuestas automáticas y responder dentro de la ventana habilitada por Instagram.' },
   { question: '¿Cómo se protege mi cuenta?', answer: 'La autorización se realiza en Instagram. Las credenciales de conexión se guardan cifradas y podés desvincular tu cuenta desde la configuración de Flow.' },
 ];
 
@@ -152,8 +167,8 @@ export default function FlowInstitutionalPage() {
           <div className={styles.dashboardCopy}>
             <span className={styles.sectionLabel}>Tu espacio de trabajo</span>
             <h3>Conocé qué está pasando en tu Instagram.</h3>
-            <p>Identificá las reglas activas, las respuestas aceptadas por Meta y los mensajes que necesitan atención.</p>
-            <ul>{['Estado de tu conexión y automatizaciones', 'Resumen de interacciones de los últimos 30 días', 'Actividad y resultados de los envíos'].map(item => <li key={item}><CircleCheck size={18} aria-hidden="true" />{item}</li>)}</ul>
+            <p>Identificá qué flujos están activos, consultá las respuestas aceptadas por Meta y seguí las conversaciones, captación y aperturas de enlaces.</p>
+            <ul>{['Estado de tu conexión y automatizaciones', 'Contactos, equipo e Inbox de conversaciones', 'Actividad, resultados y clics de enlaces con seguimiento'].map(item => <li key={item}><CircleCheck size={18} aria-hidden="true" />{item}</li>)}</ul>
             <Link href={portal} className={styles.textLink}>Ir al dashboard <ArrowRight size={17} aria-hidden="true" /></Link>
           </div>
           <ActivityPreview />

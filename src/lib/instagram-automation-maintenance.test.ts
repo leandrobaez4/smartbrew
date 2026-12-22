@@ -3,17 +3,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   updateEvents: vi.fn(), deleteEvents: vi.fn(), findEvents: vi.fn(),
   updateConnections: vi.fn(), findConnections: vi.fn(), refresh: vi.fn(),
+  inboxUpdate: vi.fn(), inboxDelete: vi.fn(), executeRaw: vi.fn(), linkClickDelete: vi.fn(),
   open: vi.fn(), seal: vi.fn(), enqueue: vi.fn(), refreshSmartBrew: vi.fn(), deleteOAuthStates: vi.fn(),
 }));
 vi.mock('@/lib/portal', () => ({ portalDb: {
   instagramAutomationEvent: { updateMany: mocks.updateEvents, deleteMany: mocks.deleteEvents, findMany: mocks.findEvents },
   instagramConnection: { updateMany: mocks.updateConnections, findMany: mocks.findConnections },
   smartBrewInstagramOAuthState: { deleteMany: mocks.deleteOAuthStates },
+  flowInboxMessage: { updateMany: mocks.inboxUpdate, deleteMany: mocks.inboxDelete },
+  $executeRaw: mocks.executeRaw,
+  flowLinkClickDay: { deleteMany: mocks.linkClickDelete },
 } }));
 vi.mock('@/lib/portal-crypto', () => ({ openToken: mocks.open, sealToken: mocks.seal }));
 vi.mock('@/lib/instagram-login', () => ({ refreshInstagramAccessToken: mocks.refresh }));
 vi.mock('@/lib/queue/instagram-automation', () => ({ enqueueInstagramAutomationEvent: mocks.enqueue }));
 vi.mock('@/lib/smartbrew-instagram-credential', () => ({ refreshSmartBrewInstagramCredential: mocks.refreshSmartBrew }));
+
+vi.mock('./flow-engine', () => ({ maintainFlowRuns: vi.fn() }));
 
 import { maintainInstagramAutomations } from './instagram-automation-maintenance';
 

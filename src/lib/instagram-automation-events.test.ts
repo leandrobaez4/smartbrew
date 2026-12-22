@@ -48,6 +48,14 @@ describe('Instagram automation event parsing', () => {
     expect(JSON.stringify(event)).not.toContain('sensitive');
   });
 
+  it('records the story identifier for a signed direct reply without retaining the story URL', () => {
+    const [event] = parseInstagramAutomationEvents(envelope([{ id: '201', messaging: [{
+      ...dm, message: { ...dm.message, reply_to: { story: { id: '802', url: 'private-story-url' } } },
+    }] }]), now);
+    expect(event).toMatchObject({ kind: 'DM', mediaId: '802', senderId: '101' });
+    expect(JSON.stringify(event)).not.toContain('private-story-url');
+  });
+
   it('rejects own comments, live comments and expired notifications', () => {
     const events = parseInstagramAutomationEvents(envelope([
       { id: '201', time: now.getTime(), changes: [{ ...comment, value: { ...comment.value, from: { id: '201' } } }, { ...comment, field: 'live_comments' }] },

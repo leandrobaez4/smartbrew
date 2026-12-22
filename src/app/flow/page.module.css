@@ -90,6 +90,9 @@
 .featureIcon { display: grid; width: 53px; height: 53px; place-items: center; border-radius: 14px; color: #5342d3; background: #ece7ff; margin-bottom: 21px; }
 .featureIcon1 { background: #fae6f0; color: #b54479; }
 .featureIcon2 { background: #dcf2e8; color: #29785a; }
+.featureIcon3 { background: #ece7ff; color: #5342d3; }
+.featureIcon4 { background: #fae6f0; color: #b54479; }
+.featureIcon5 { background: #dcf2e8; color: #29785a; }
 .feature h3, .stepsGrid h3, .caseList h3 { margin: 0; font-size: 1.16rem; line-height: 1.28; font-weight: 650; letter-spacing: -.025em; }
 .feature p, .stepsGrid p, .caseList p { margin: 10px 0 0; color: var(--flow-muted); font-size: .94rem; line-height: 1.62; }
 .dashboardFeature { display: grid; align-items: center; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: clamp(48px, 6vw, 80px); margin-top: 25px; padding: 44px; color: #fff; border-radius: 23px; background: radial-gradient(ellipse at 9% 120%, #362a64, transparent 65%), #171727; }

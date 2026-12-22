@@ -8,6 +8,8 @@ const m = vi.hoisted(() => ({
     instagramConnection: { findUnique: vi.fn() },
     instagramAutomationEvent: { findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn() },
     instagramAutomationRule: { findMany: vi.fn() },
+    flowInboxMessage: { updateMany: vi.fn(), findFirst: vi.fn() },
+    flowContact: { findUnique: vi.fn(), update: vi.fn() }, flowRun: { findFirst: vi.fn() },
   },
 }));
 vi.mock('./portal', () => ({ portalDb: { ...m.tx, $transaction: (operation: any) => operation(m.tx) } }));
@@ -18,6 +20,9 @@ vi.mock('./instagram-messaging-api', () => ({
   sendInstagramMessage: m.send, sendInstagramCommentReply: m.publicReply,
 }));
 vi.mock('./queue/instagram-automation', () => ({ enqueueInstagramAutomationEvent: m.queue, validInstagramAutomationEventId: (id: unknown) => typeof id === 'string' }));
+vi.mock('./flow-engine', () => ({ flowCandidate: vi.fn(async () => false), processFlowEvent: vi.fn(async () => null) }));
+vi.mock('./flow-contacts', () => ({ contactAutomationPaused: vi.fn(async () => false), recordFlowInbound: vi.fn(), recordFlowOutgoing: vi.fn(), removeFlowEventMessages: vi.fn() }));
+import { contactAutomationPaused, recordFlowInbound, removeFlowEventMessages } from './flow-contacts';
 import { ingestInstagramAutomationEvent, processInstagramAutomationEvent, sendManualInstagramReply } from './instagram-automation';
 import type { InstagramInboundEvent } from './instagram-automation-events';
 
@@ -42,6 +47,11 @@ beforeEach(() => {
   m.connection.set('202', connection('connectionB', '202', 'memberB'));
   setRule('connectionA', 'DM', 'oferta A'); setRule('connectionB', 'DM', 'oferta B');
   m.tx.portalMember.updateMany.mockResolvedValue({ count: 1 });
+  vi.mocked(contactAutomationPaused).mockResolvedValue(false);
+  m.tx.flowInboxMessage.updateMany.mockResolvedValue({ count: 1 });
+  m.tx.flowInboxMessage.findFirst.mockResolvedValue(null);
+  m.tx.flowContact.findUnique.mockResolvedValue(null);
+  m.tx.flowRun.findFirst.mockResolvedValue(null);
   m.tx.instagramConnection.findUnique.mockImplementation(({ where }) => m.connection.get(where.instagramId) || null);
   m.tx.instagramAutomationRule.findMany.mockImplementation(({ where }) =>
     [...m.rule.values()].filter(rule => rule.connectionId === where.connectionId && rule.kind === where.kind && where.keyword.in.includes(rule.keyword)));
@@ -54,7 +64,8 @@ beforeEach(() => {
     return next;
   });
   m.tx.instagramAutomationEvent.findUnique.mockImplementation(({ where }) => {
-    const row = m.event.get(where.id);
+    const key = where.connectionId_kind_externalId;
+    const row = m.event.get(key ? compound(key.connectionId, key.kind, key.externalId) : where.id);
     const connection = [...m.connection.values()].find(value => value.id === row?.connectionId);
     return row && connection ? { ...row, connection: { ...connection } } : null;
   });
@@ -180,4 +191,18 @@ it('ignores a mention on someone else’s post or an old comment resent as a fre
   expect(await processInstagramAutomationEvent(compound('connectionA', 'COMMENT', '301'))).toBe('UNAVAILABLE');
   expect(await processInstagramAutomationEvent(compound('connectionA', 'COMMENT', '302'))).toBe('UNAVAILABLE');
   expect(m.send).not.toHaveBeenCalled();
+});
+
+
+it('records DM identities only, and pauses queued automation before sending', async () => {
+  await ingestInstagramAutomationEvent(eventFor('201'));
+  expect(recordFlowInbound).toHaveBeenCalledExactlyOnceWith(m.tx, expect.objectContaining({ connectionId: 'connectionA', senderId: '999' }));
+  vi.mocked(contactAutomationPaused).mockResolvedValue(true);
+  const id = compound('connectionA', 'DM', 'same-message-id');
+  expect(await processInstagramAutomationEvent(id)).toBe('UNAVAILABLE');
+  expect(m.send).not.toHaveBeenCalled();
+  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401' }));
+  expect(recordFlowInbound).toHaveBeenCalledTimes(1);
+  await ingestInstagramAutomationEvent(eventFor('201', { deleted: true, text: null }));
+  expect(removeFlowEventMessages).toHaveBeenCalledWith(m.tx, id);
 });

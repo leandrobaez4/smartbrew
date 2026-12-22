@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-const description = 'Automatizá mensajes y comentarios de Instagram, configurá tus respuestas y seguí la actividad de tu negocio en SmartBrew Flow.';
+const description = 'Automatizá mensajes, comentarios e historias de Instagram con flujos, IA, Inbox y contactos para tu equipo en SmartBrew Flow.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://flow.smartbrew.tech'),

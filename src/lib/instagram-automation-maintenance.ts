@@ -3,6 +3,7 @@ import { openToken, sealToken } from '@/lib/portal-crypto';
 import { refreshInstagramAccessToken } from '@/lib/instagram-login';
 import { enqueueInstagramAutomationEvent } from '@/lib/queue/instagram-automation';
 import { refreshSmartBrewInstagramCredential } from '@/lib/smartbrew-instagram-credential';
+import { maintainFlowRuns } from './flow-engine';
 
 const DAY = 24 * 60 * 60 * 1000;
 const RETENTION_DAYS = 30;
@@ -31,6 +32,14 @@ export async function maintainInstagramAutomations(now = new Date()) {
   const removed = await portalDb.instagramAutomationEvent.deleteMany({
     where: { createdAt: { lt: retentionCutoff } },
   });
+
+  // Text and identities from superseded credentials respect the existing retention policy.
+  await portalDb.flowInboxMessage.updateMany({ where: { status: 'PROCESSING', updatedAt: { lt: staleClaim } }, data: { status: 'UNCERTAIN' } });
+  await portalDb.flowInboxMessage.deleteMany({ where: { createdAt: { lt: retentionCutoff } } });
+  await portalDb.$executeRaw`DELETE FROM "FlowContact" c USING "InstagramConnection" i WHERE c."connectionId" = i."id" AND c."authorizationAt" <> i."authorizedAt" AND c."updatedAt" < ${retentionCutoff}`;
+  await maintainFlowRuns(now);
+  await portalDb.flowLinkClickDay.deleteMany({ where: { day: { lt: retentionCutoff } } });
+  await portalDb.$executeRaw`DELETE FROM "FlowTrackedLink" l USING "FlowAutomation" a, "InstagramConnection" i WHERE l."automationId" = a."id" AND a."connectionId" = i."id" AND l."authorizationAt" <> i."authorizedAt"`;
 
   const elapsed = await portalDb.instagramAutomationEvent.updateMany({
     where: { status: 'QUEUED', OR: [

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 
 const m = vi.hoisted(() => ({ auth: vi.fn(), transaction: vi.fn(), member: vi.fn(), connection: vi.fn(), updateConnection: vi.fn(), countRules: vi.fn(), createRule: vi.fn(), updateRule: vi.fn(), deleteRule: vi.fn(), findEvent: vi.fn(), subscribe: vi.fn(), profile: vi.fn(), queue: vi.fn(), manual: vi.fn(), revalidate: vi.fn() }));
+vi.mock('@/lib/flow-workspace', () => ({ requirePersonalFlowWorkspace: m.auth }));
 vi.mock('@/lib/portal', () => ({ requirePortal: m.auth, portalDb: { $transaction: m.transaction } }));
 vi.mock('@/lib/portal-crypto', () => ({ openToken: vi.fn(() => 'test-token') }));
 vi.mock('@/lib/instagram-login', async () => ({ ...await import('../../../lib/instagram-login'), instagramProfile: m.profile }));
@@ -28,7 +29,7 @@ beforeEach(() => {
   m.queue.mockReturnValue(true); m.countRules.mockResolvedValue(1); m.updateRule.mockResolvedValue({ count: 1 }); m.deleteRule.mockResolvedValue({ count: 1 });
   m.profile.mockResolvedValue({ user_id: '456', id: '789' }); m.manual.mockResolvedValue('SENT');
   m.findEvent.mockResolvedValue({ occurredAt: new Date(), senderId: 'recipient' });
-  m.transaction.mockImplementation(fn => fn({ portalMember: { updateMany: m.member }, instagramConnection: { findUnique: m.connection, update: m.updateConnection }, instagramAutomationRule: { count: m.countRules, create: m.createRule, updateMany: m.updateRule, deleteMany: m.deleteRule }, instagramAutomationEvent: { findFirst: m.findEvent } }));
+  m.transaction.mockImplementation(fn => fn({ portalMember: { updateMany: m.member }, instagramConnection: { findUnique: m.connection, update: m.updateConnection }, flowAutomation: { count: vi.fn().mockResolvedValue(0) }, instagramAutomationRule: { count: m.countRules, create: m.createRule, updateMany: m.updateRule, deleteMany: m.deleteRule }, instagramAutomationEvent: { findFirst: m.findEvent } }));
 });
 afterEach(() => vi.unstubAllEnvs());
 

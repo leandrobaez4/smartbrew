@@ -1,11 +1,19 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { Camera, CircleAlert, Workflow } from 'lucide-react';
-import { portalDb, requirePortal } from '@/lib/portal';
+import { portalDb } from '@/lib/portal';
+import { getFlowWorkspaces, requireFlowWorkspace } from '@/lib/flow-workspace';
+import { WorkspaceSettings, WorkspaceSwitcher } from './workspace-panel';
+import { InboxPanel } from './inbox-panel';
+import { ContactsPanel } from './contacts-panel';
+import { FlowPanel } from './flows-panel';
+import { KnowledgePanel, CatalogPanel } from './knowledge-panel';
+import { FlowAnalytics } from './flow-analytics';
+import { IntegrationsPanel } from './integrations-panel';
 import { instagramLoginConfig, INSTAGRAM_BASIC_SCOPE, INSTAGRAM_PUBLISH_SCOPE } from '@/lib/instagram-login';
 import { instagramPortalOriginForHost } from '@/lib/instagram-portal-origin';
 import AutomationPanel, { ActivityPanel, card, displayDate, EmptyActivity, primaryButton } from './automation-panel';
-import DashboardShell, { dashboardHref, type DashboardView, viewLabels } from './dashboard-shell';
+import DashboardShell, { dashboardHref, type DashboardView } from './dashboard-shell';
 import Overview from './overview';
 import { AccountSettings, ReviewSettings } from './account-settings';
 
@@ -26,35 +34,47 @@ const messages: Record<string, string> = {
 };
 const subtitles: Record<DashboardView, string> = {
   overview: 'Gestioná tus conversaciones y seguí el rendimiento de tus automatizaciones de Instagram.',
+  flows: 'Diseñá conversaciones con varios pasos, condiciones y plantillas.',
+  inbox: 'Atendé conversaciones y retomá el control de los mensajes.',
+  contacts: 'Organizá los contactos de Instagram, sus etiquetas y datos.',
+  knowledge: 'Configurá respuestas aprobadas y el reconocimiento de intención.',
+  catalog: 'Gestioná los productos y enlaces de tu negocio.',
+  analytics: 'Medí la actividad y las ejecuciones de tus automatizaciones.',
+  integrations: 'Gestioná el canal y exportá los datos de tu negocio.',
+  team: 'Administrá los espacios de trabajo y el acceso de tu equipo.',
   automations: 'Creá reglas de respuesta para mensajes directos y comentarios de tu cuenta.',
   activity: 'Revisá las interacciones entrantes, sus respuestas y los mensajes que requieren atención.',
   settings: 'Administrá la conexión y los permisos de tu perfil profesional.',
   review: 'Verificá el permiso de publicación con tu acceso de revisión.',
 };
 
-export default async function InstagramPage({ searchParams }: { searchParams: Promise<{ status?: string; view?: string; filter?: string }> }) {
-  const session = await requirePortal();
-  const review = Boolean(session.member.reviewExpiresAt);
+export default async function InstagramPage({ searchParams }: { searchParams: Promise<{ status?: string; view?: string; filter?: string; contact?: string; page?: string; q?: string; threadPage?: string; flow?: string; duplicate?: string; period?: string; template?: string; category?: string; advanced?: string }> }) {
+  const context = await requireFlowWorkspace();
+  const { session, review, isOwner, canManage } = context;
+  const allowedViews: DashboardView[] = review ? ['overview', 'automations', 'activity', 'settings', 'review'] : ['overview', 'inbox', 'contacts', 'analytics', 'team', ...(canManage ? ['flows', 'knowledge', 'catalog', 'integrations'] as const : []), ...(isOwner ? ['automations', 'activity', 'settings'] as const : [])];
   const now = new Date();
   const since = new Date(now.getTime() - 30 * 86400_000);
-  const [{ status, view: requestedView, filter }, attempt, connection] = await Promise.all([
+  const [{ status, view: requestedView, filter, contact, page, q, threadPage, flow, duplicate, period, template, category, advanced }, attempt, connection, workspaces] = await Promise.all([
     searchParams,
     review ? portalDb.reviewPublication.findUnique({ where: { memberId: session.memberId } }) : null,
-    portalDb.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: {
+    portalDb.instagramConnection.findUnique({ where: { memberId: context.ownerId }, select: {
       id: true, username: true, instagramId: true, expiresAt: true, authorizedAt: true, updatedAt: true, grantedScopes: true,
       webhookSubscribed: true, automationEnabled: true,
+      flowAutomations: { where: { enabled: true, publishedVersionId: { not: null } }, select: { id: true } },
+      flowAiSettings: { select: { enabled: true } },
       rules: { select: { id: true, kind: true, keyword: true, responseText: true, publicReplyText: true, enabled: true, updatedAt: true }, orderBy: { createdAt: 'asc' } },
       events: { where: { createdAt: { gte: since } }, orderBy: { createdAt: 'desc' }, take: 50, select: {
         id: true, kind: true, text: true, senderId: true, mediaId: true, status: true, responseText: true, occurredAt: true, messageId: true, publicReplyStatus: true, authorizationAt: true,
       } },
     } }),
+    getFlowWorkspaces(session),
   ]);
   let view: DashboardView = 'overview';
-  if (typeof requestedView === 'string' && Object.hasOwn(viewLabels, requestedView) && (requestedView !== 'review' || review)) {
+  if (typeof requestedView === 'string' && allowedViews.includes(requestedView as DashboardView)) {
     view = requestedView as DashboardView;
   } else if (review && connection?.grantedScopes.includes(INSTAGRAM_PUBLISH_SCOPE) && status === 'connected') {
     view = 'review';
-  } else if (['refreshed', 'disconnected', 'reconnect', 'authorization_changed'].includes(status ?? '')) {
+  } else if (isOwner && ['refreshed', 'disconnected', 'reconnect', 'authorization_changed'].includes(status ?? '')) {
     view = 'settings';
   }
   const groups = connection && view === 'overview' ? await portalDb.instagramAutomationEvent.groupBy({ by: ['kind', 'status'], where: { connectionId: connection.id, createdAt: { gte: since } }, _count: { _all: true } }) : [];
@@ -66,13 +86,27 @@ export default async function InstagramPage({ searchParams }: { searchParams: Pr
   } catch { configured = false; }
   const connected = Boolean(connection && connection.expiresAt > now && connection.grantedScopes.includes(INSTAGRAM_BASIC_SCOPE));
   const statusMessage = typeof status === 'string' && Object.hasOwn(messages, status) ? messages[status] : undefined;
-  return <DashboardShell view={view} review={review} email={session.member.email} username={connection?.username} connected={connected} reviewExpiresAt={session.member.reviewExpiresAt ? displayDate(session.member.reviewExpiresAt) : undefined} subtitle={subtitles[view]}>
+  const clientConnection = connection;
+  const connectedScope = connection ? { connectionId: connection.id, workspaceId: context.workspaceId } : null;
+  const knowledgeEntries = connection && view === 'knowledge' ? await portalDb.flowKnowledgeEntry.findMany({ where: { connectionId: connection.id }, orderBy: { createdAt: 'desc' } }) : [];
+  const products = connection && view === 'catalog' ? await portalDb.flowCatalogProduct.findMany({ where: { connectionId: connection.id }, orderBy: { name: 'asc' } }) : [];
+  const needsConnection = ['knowledge', 'catalog', 'analytics'].includes(view) && !connection;
+  return <DashboardShell allowedViews={allowedViews} workspaceSwitcher={!review && <WorkspaceSwitcher context={context} workspaces={workspaces} />} view={view} review={review} email={session.member.email} username={connection?.username} connected={connected} reviewExpiresAt={session.member.reviewExpiresAt ? displayDate(session.member.reviewExpiresAt) : undefined} subtitle={subtitles[view]}>
     {statusMessage && <p role="status" className="rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-3 text-sm leading-relaxed text-indigo-100">{statusMessage}</p>}
     {!configured && <p role="alert" className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/8 p-4 text-sm text-amber-200"><CircleAlert className="size-5 shrink-0" />Conexión no disponible. Falta configuración del servidor.</p>}
-    {view === 'overview' && <Overview connection={connection} now={now} groups={groups} review={review} />}
-    {view === 'automations' && (connection ? <AutomationPanel key={`${connection.id}:${connection.authorizedAt.toISOString()}`} connection={connection} now={now} /> : <section className={card}><div className="flex flex-col items-center gap-3 px-4 py-9 text-center"><span className="grid size-14 place-items-center rounded-2xl bg-indigo-500/10 text-indigo-300"><Workflow className="size-7" /></span><h2 className="text-lg font-semibold text-white">Conectá Instagram para crear automatizaciones</h2><p className="max-w-sm text-sm leading-relaxed text-slate-400">Vinculá tu cuenta profesional y configurá la recepción para crear reglas de mensajes y comentarios.</p><Link href={dashboardHref('settings')} className={primaryButton}><Camera className="size-4" />Conectar Instagram</Link></div></section>)}
+    {view === 'overview' && (isOwner ? <Overview connection={clientConnection} now={now} groups={groups} review={review} /> : <section className={card}><h2 className="text-xl font-semibold">{context.name}</h2><p className="text-slate-400">Acceso al espacio de {connection ? `@${connection.username}` : 'tu equipo'}. Consultá las conversaciones y los contactos desde el menú.</p><Link className={primaryButton} href={dashboardHref('inbox')}>Abrir Inbox</Link></section>)}
+    {view === 'automations' && (connection ? <AutomationPanel key={`${connection.id}:${connection.authorizedAt.toISOString()}`} connection={clientConnection!} now={now} /> : <section className={card}><div className="flex flex-col items-center gap-3 px-4 py-9 text-center"><span className="grid size-14 place-items-center rounded-2xl bg-indigo-500/10 text-indigo-300"><Workflow className="size-7" /></span><h2 className="text-lg font-semibold text-white">Conectá Instagram para crear automatizaciones</h2><p className="max-w-sm text-sm leading-relaxed text-slate-400">Vinculá tu cuenta profesional y configurá la recepción para crear reglas de mensajes y comentarios.</p><Link href={dashboardHref('settings')} className={primaryButton}><Camera className="size-4" />Conectar Instagram</Link></div></section>)}
     {view === 'activity' && (connection ? <ActivityPanel connection={connection} now={now} filter={filter} /> : <section className={card}><EmptyActivity /></section>)}
     {view === 'settings' && <AccountSettings connection={connection} configured={configured} now={now} />}
+    {view === 'team' && <WorkspaceSettings context={context} />}
+    {view === 'inbox' && <InboxPanel connectionId={connection?.id ?? null} contactId={contact} page={page} query={q} filter={filter} threadPage={threadPage} />}
+    {view === 'contacts' && <ContactsPanel connectionId={connection?.id ?? null} contactId={contact} page={page} query={q} filter={filter} />}
+    {view === 'flows' && <FlowPanel connectionId={connection?.id ?? null} workspaceId={context.workspaceId} canManage={canManage} flowId={typeof flow === 'string' ? flow : undefined} duplicateId={typeof duplicate === 'string' ? duplicate : undefined} query={typeof q === 'string' ? q : undefined} template={typeof template === 'string' ? template : undefined} category={typeof category === 'string' ? category : undefined} advanced={typeof advanced === 'string' ? advanced : undefined} />}
+    {view === 'knowledge' && connectedScope && <KnowledgePanel scope={connectedScope} entries={knowledgeEntries} enabled={Boolean(connection?.flowAiSettings?.enabled)} configured={Boolean(process.env.OPENAI_API_KEY)} />}
+    {view === 'catalog' && connectedScope && <CatalogPanel scope={connectedScope} products={products} />}
+    {view === 'analytics' && connection && <FlowAnalytics now={now} connectionId={connection.id} authorizedAt={connection.authorizedAt} period={period} canExport={['OWNER', 'ADMIN'].includes(context.role)} />}
+    {view === 'integrations' && <IntegrationsPanel canExport={['OWNER','ADMIN'].includes(context.role)} connected={Boolean(connection)} />}
+    {needsConnection && <section className={card}><h2 className="font-semibold text-white">Conectá una cuenta de Instagram</h2><p className="text-sm text-slate-400">{isOwner ? 'Completá la configuración de la cuenta para continuar.' : 'Pedile al propietario que conecte Instagram.'}</p>{isOwner && <Link href={dashboardHref('settings')} className={primaryButton}>Configurar Instagram</Link>}</section>}
     {view === 'review' && review && <ReviewSettings connection={connection} configured={configured} now={now} attempt={attempt} />}
   </DashboardShell>;
 }

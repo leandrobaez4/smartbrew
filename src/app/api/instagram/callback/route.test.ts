@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   smartBrewAuthorization: vi.fn(),
 }));
 
+vi.mock('@/lib/flow-workspace', () => ({ personalFlowWorkspace: vi.fn(async () => true) }));
 vi.mock('@/lib/portal', () => ({
   portalSession: m.portalSession,
   portalDb: {

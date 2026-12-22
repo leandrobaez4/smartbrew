@@ -14,7 +14,7 @@ export const displayDate = (value: Date) => value.toISOString().slice(0, 16).rep
 
 export type Rule = Pick<InstagramAutomationRule, 'id' | 'kind' | 'keyword' | 'responseText' | 'publicReplyText' | 'enabled' | 'updatedAt'>;
 export type Event = Pick<InstagramAutomationEvent, 'id' | 'kind' | 'text' | 'senderId' | 'mediaId' | 'status' | 'responseText' | 'occurredAt' | 'messageId' | 'publicReplyStatus' | 'authorizationAt'>;
-export type Connection = Pick<InstagramConnection, 'id' | 'username' | 'instagramId' | 'expiresAt' | 'authorizedAt' | 'updatedAt' | 'grantedScopes' | 'webhookSubscribed' | 'automationEnabled'> & { rules: Rule[]; events: Event[] };
+export type Connection = Pick<InstagramConnection, 'id' | 'username' | 'instagramId' | 'expiresAt' | 'authorizedAt' | 'updatedAt' | 'grantedScopes' | 'webhookSubscribed' | 'automationEnabled'> & { rules: Rule[]; events: Event[]; flowAutomations?: { id: string }[] };
 export const activityLabels: Record<string, string> = {
   QUEUED: 'En cola', RECEIVED: 'Pendiente de respuesta', PROCESSING: 'Procesando', SENT: 'Aceptada por Meta',
   FAILED: 'Envío rechazado', UNCERTAIN: 'Resultado por verificar', SKIPPED: 'Sin respuesta automática', DELETED: 'Mensaje anulado',
@@ -26,7 +26,9 @@ export function automationReadiness(connection: Connection, now: Date) {
   const queueReady = Boolean(instagramAutomationQueueReady() && (process.env.INSTAGRAM_WEBHOOK_APP_SECRET || process.env.INSTAGRAM_OAUTH_CLIENT_SECRET) && process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN);
   const ready = authorized && connection.webhookSubscribed && queueReady;
   const enabledRules = connection.rules.filter(rule => rule.enabled).length;
-  return { authorized, queueReady, ready, enabledRules, active: ready && connection.automationEnabled && enabledRules > 0 };
+  const enabledFlows = connection.flowAutomations?.length ?? 0;
+  const hasAutomation = enabledRules + enabledFlows > 0;
+  return { authorized, queueReady, ready, enabledRules, enabledFlows, hasAutomation, active: ready && connection.automationEnabled && hasAutomation };
 }
 
 export function StatusPill({ status }: { status: string }) {
@@ -49,7 +51,7 @@ export function EventIcon({ kind }: { kind: string }) {
 }
 
 export function AutomationControl({ connection, now }: { connection: Connection; now: Date }) {
-  const { authorized, queueReady, ready, enabledRules, active } = automationReadiness(connection, now);
+  const { authorized, queueReady, ready, hasAutomation, active } = automationReadiness(connection, now);
   const ref = { id: connection.id, username: connection.username, version: connection.updatedAt.toISOString() };
   return <section className={card} aria-labelledby="automation-heading">
     <div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-center gap-3"><span className="grid size-12 place-items-center rounded-xl bg-indigo-500/10 text-indigo-300"><Workflow className="size-6" /></span><div><h2 id="automation-heading" className="text-lg font-semibold text-white">Respuestas automáticas</h2><p className="mt-1 text-sm text-slate-400">Controlá el envío de tus reglas activas.</p></div></div><span className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${active ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300' : 'border-white/10 bg-white/5 text-slate-400'}`}>{active ? 'Activas' : 'Pausadas'}</span></div>
@@ -57,9 +59,9 @@ export function AutomationControl({ connection, now }: { connection: Connection;
     {!authorized && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/15 bg-amber-400/5 p-4 text-sm text-amber-200"><p>Autorizá los tres permisos de perfil, mensajes y comentarios para empezar.</p><Link href={dashboardHref('settings')} className={secondaryButton}>Revisar cuenta <ArrowUpRight className="size-4" /></Link></div>}
     {authorized && !queueReady && <p role="alert" className="rounded-xl border border-amber-400/15 bg-amber-400/5 p-4 text-sm text-amber-200">El administrador debe configurar la recepción de eventos y la cola de mensajes.</p>}
     {authorized && queueReady && !connection.webhookSubscribed && <SubscriptionForm connection={ref} />}
-    {ready && <p className="text-sm leading-relaxed text-slate-400">Podés revisar los mensajes entrantes y responder manualmente. Las respuestas automáticas se limitan a las reglas activas.</p>}
-    <AutomationToggle key={`${connection.id}:${ref.version}`} connection={ref} enabled={connection.automationEnabled} canEnable={ready && enabledRules > 0} />
-    {ready && !enabledRules && !connection.automationEnabled && <p className="text-sm text-slate-400">Habilitá al menos una regla para activar las respuestas automáticas.</p>}
+    {ready && <p className="text-sm leading-relaxed text-slate-400">Podés revisar los mensajes entrantes y responder manualmente. Las respuestas automáticas usan las reglas y los flujos publicados.</p>}
+    <AutomationToggle key={`${connection.id}:${ref.version}`} connection={ref} enabled={connection.automationEnabled} canEnable={ready && hasAutomation} />
+    {ready && !hasAutomation && !connection.automationEnabled && <p className="text-sm text-slate-400">Habilitá una regla o publicá un flujo para activar las respuestas automáticas.</p>}
   </section>;
 }
 

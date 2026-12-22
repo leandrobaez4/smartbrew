@@ -35,6 +35,15 @@ const sections = [
           de esa cuenta. También guardamos las reglas de respuesta que configura
           el negocio.
         </p>
+        <p>
+          En SmartBrew Flow los negocios pueden organizar sus espacios de trabajo,
+          invitar colaboradores y administrar conversaciones y fichas de contactos.
+          Estas fichas pueden incluir identificadores de Instagram, etiquetas, notas
+          y datos que el contacto haya proporcionado, como correo o teléfono.
+          Cuando el negocio activa la medición de enlaces de sus automatizaciones,
+          Flow contabiliza las solicitudes de apertura de cada enlace. Esta métrica
+          es agregada y no guarda la identidad del contacto ni su dirección IP.
+        </p>
       </>
     ),
   },
@@ -80,6 +89,7 @@ const sections = [
     id: "proveedores",
     title: "4. Proveedores y transferencias",
     content: (
+      <>
       <p>
         Para operar el servicio podemos utilizar proveedores de infraestructura,
         alojamiento, base de datos y procesamiento de tareas, incluidos Meta,
@@ -88,6 +98,13 @@ const sections = [
         privacidad. Solo compartimos los datos necesarios para prestar el servicio
         o cumplir una obligación legal.
       </p>
+      <p>
+        Si el negocio habilita la inteligencia artificial, Flow puede enviar el texto
+        de la consulta a OpenAI para clasificar su intención y seleccionar una respuesta
+        aprobada. Se omiten los identificadores de la cuenta y se filtran direcciones de
+        correo y teléfonos detectables en el texto. El negocio puede desactivar la función.
+      </p>
+      </>
     ),
   },
   {
@@ -124,6 +141,11 @@ const sections = [
           los datos de automatización vinculados a la conexión se eliminan al
           desconectar o revocar el acceso. Los datos de cuenta y reglas se conservan
           mientras la conexión siga vinculada al portal.
+        </p>
+        <p>
+          Las fichas de contactos, etiquetas y datos aportados por el negocio se conservan
+          mientras la autorización vigente lo permita o hasta que el negocio elimine el
+          contacto. Los mensajes del Inbox se eliminan con el mismo plazo de 30 días.
         </p>
       </>
     ),

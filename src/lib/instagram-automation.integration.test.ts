@@ -66,6 +66,9 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
     await Promise.all([ingestInstagramAutomationEvent(dm(accounts[0], 'same-mid', text)), ingestInstagramAutomationEvent(dm(accounts[1], 'same-mid', text)), ingestInstagramAutomationEvent(dm(accounts[0], 'same-mid', text))]);
     const rows = await portalDb.instagramAutomationEvent.findMany({ where: { connectionId: { in: [a.id, b.id] }, externalId: 'same-mid' } });
     expect(rows).toHaveLength(2);
+    const crm = await portalDb.flowContact.findMany({ where: { connectionId: { in: [a.id, b.id] } }, include: { messages: true } });
+    expect(crm).toHaveLength(2);
+    expect(crm.every(contact => contact.instagramScopedId === '999' && contact.messages.length === 1)).toBe(true);
     const eventA = rows.find(row => row.connectionId === a.id)!;
     const eventB = rows.find(row => row.connectionId === b.id)!;
     await Promise.all([processInstagramAutomationEvent(eventA.id), processInstagramAutomationEvent(eventA.id), processInstagramAutomationEvent(eventB.id)]);
@@ -77,6 +80,9 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
     const manual = await portalDb.instagramAutomationEvent.findUniqueOrThrow({ where: { connectionId_kind_externalId: { connectionId: a.id, kind: 'DM', externalId: 'manual-mid' } } });
     expect(await sendManualInstagramReply(memberIds[1], manual.id, 'wrong member')).toBe('UNAVAILABLE');
     expect(await sendManualInstagramReply(memberIds[0], manual.id, 'manual reply A')).toBe('SENT');
+    const timeline = await portalDb.flowContact.findFirstOrThrow({ where: { connectionId: a.id, instagramScopedId: '999' }, include: { messages: true } });
+    expect(timeline.automationPaused).toBe(true);
+    expect(timeline.messages.map(message => message.text)).toEqual(expect.arrayContaining([text, 'Respuesta automática: reply-0', 'human please', 'manual reply A']));
 
     const occurredAt = new Date();
     const fetchMock = vi.fn()
@@ -93,6 +99,8 @@ describe.skipIf(!testUrl)('Instagram multiclient automation with PostgreSQL', ()
     // while the other customer's independent rules and delivery records survive.
     await portalDb.instagramConnection.delete({ where: { id: a.id } });
     expect(await portalDb.instagramAutomationEvent.count({ where: { connectionId: a.id } })).toBe(0);
+    expect(await portalDb.flowContact.count({ where: { connectionId: a.id } })).toBe(0);
+    expect(await portalDb.flowInboxMessage.count({ where: { contactId: timeline.id } })).toBe(0);
     expect(await portalDb.instagramAutomationRule.count({ where: { connectionId: a.id } })).toBe(0);
     expect(await processInstagramAutomationEvent(eventA.id)).toBe('UNAVAILABLE');
     expect(await portalDb.instagramAutomationEvent.count({ where: { connectionId: b.id } })).toBe(2);

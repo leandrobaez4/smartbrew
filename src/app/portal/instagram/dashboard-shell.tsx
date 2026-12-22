@@ -1,11 +1,19 @@
 import Link from 'next/link';
-import { Activity, ChevronRight, CircleHelp, FlaskConical, Camera, LayoutDashboard, LogOut, Settings2, Workflow } from 'lucide-react';
+import { Activity, ChevronRight, CircleHelp, FlaskConical, Camera, LayoutDashboard, LogOut, Settings2, Workflow, Users, MessagesSquare, BrainCircuit, ChartNoAxesColumnIncreasing, Package, UsersRound, Cable } from 'lucide-react';
 import { logoutPortal } from './actions';
 import { FlowBrand } from '../flow-brand';
 
 export const viewLabels = {
   overview: 'Resumen',
-  automations: 'Automatizaciones',
+  flows: 'Flujos y plantillas',
+  automations: 'Reglas rápidas',
+  inbox: 'Inbox',
+  contacts: 'Contactos',
+  knowledge: 'IA y conocimiento',
+  catalog: 'Catálogo',
+  analytics: 'Analytics',
+  integrations: 'Integraciones',
+  team: 'Equipo',
   activity: 'Actividad',
   settings: 'Configuración',
   review: 'Revisión de Meta',
@@ -16,13 +24,21 @@ export const dashboardHref = (view: DashboardView) => view === 'overview' ? '/po
 
 const views = [
   { id: 'overview', icon: LayoutDashboard },
-  { id: 'automations', icon: Workflow },
+  { id: 'flows', icon: Workflow },
+  { id: 'automations', icon: Activity },
+  { id: 'inbox', icon: MessagesSquare },
+  { id: 'contacts', icon: Users },
+  { id: 'knowledge', icon: BrainCircuit },
+  { id: 'catalog', icon: Package },
+  { id: 'analytics', icon: ChartNoAxesColumnIncreasing },
+  { id: 'integrations', icon: Cable },
+  { id: 'team', icon: UsersRound },
   { id: 'activity', icon: Activity },
   { id: 'settings', icon: Settings2 },
   { id: 'review', icon: FlaskConical },
 ] as const;
 
-export default function DashboardShell({ view, review, email, username, connected, reviewExpiresAt, subtitle, children }: {
+export default function DashboardShell({ view, review, email, username, connected, reviewExpiresAt, subtitle, children, workspaceSwitcher, allowedViews }: {
   view: DashboardView;
   review: boolean;
   email: string;
@@ -31,22 +47,25 @@ export default function DashboardShell({ view, review, email, username, connecte
   reviewExpiresAt?: string;
   subtitle: string;
   children: React.ReactNode;
+  workspaceSwitcher?: React.ReactNode;
+  allowedViews: DashboardView[];
 }) {
   return <div className="min-h-screen bg-[#10111b] text-slate-100 antialiased lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-    <aside className="flex min-w-0 flex-col border-b border-white/8 bg-[#141521] lg:sticky lg:top-0 lg:h-screen lg:border-b-0 lg:border-r">
+    <aside className="flex min-w-0 flex-col border-b border-white/8 bg-[#141521] lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
       <div className="flex items-center justify-between gap-3 px-5 py-5 lg:px-6 lg:py-7">
         <FlowBrand compact />
         <form action={logoutPortal} className="lg:hidden"><button aria-label="Cerrar sesión" className="grid size-10 cursor-pointer place-items-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white"><LogOut className="size-5" /></button></form>
       </div>
+      {workspaceSwitcher}
       <div className="mx-4 mb-5 hidden items-center gap-3 rounded-xl border border-white/8 bg-[#1b1d2a] p-3 lg:flex">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-fuchsia-500/10 text-pink-300"><Camera className="size-5" /></span>
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{username ? `@${username}` : 'Conectar Instagram'}</p><p className="mt-1 flex items-center gap-1.5 text-xs text-slate-400"><span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`} />{connected ? 'Conectado' : 'Pendiente'}</p></div>
-        <Link href={dashboardHref('settings')} aria-label="Configurar Instagram" className="rounded-md p-1 text-slate-500 hover:text-white"><ChevronRight className="size-4" /></Link>
+        {allowedViews.includes('settings') && <Link href={dashboardHref('settings')} aria-label="Configurar Instagram" className="rounded-md p-1 text-slate-500 hover:text-white"><ChevronRight className="size-4" /></Link>}
       </div>
-      <nav aria-label="Navegación de Flow" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-4">
-        {views.filter(item => review || item.id !== 'review').map(({ id, icon: Icon }) => <Link key={id} href={dashboardHref(id)} aria-current={view === id ? 'page' : undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-400 ${view === id ? 'bg-indigo-500/15 text-indigo-200' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><Icon className="size-[18px] shrink-0" />{viewLabels[id]}</Link>)}
+      <nav aria-label="Navegación de Flow" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-4">
+        {views.filter(item => allowedViews.includes(item.id)).map(({ id, icon: Icon }) => <Link key={id} href={dashboardHref(id)} aria-current={view === id ? 'page' : undefined} className={`flex min-h-9 shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-400 ${view === id ? 'bg-indigo-500/15 text-indigo-200' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><Icon className="size-[18px] shrink-0" />{viewLabels[id]}</Link>)}
       </nav>
-      <div className="mt-auto hidden space-y-4 p-4 lg:block">
+      <div className="mt-auto hidden space-y-3 p-4 lg:block">
         <a href="https://www.smartbrew.tech/politica-de-privacidad" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 hover:bg-white/5 hover:text-white"><CircleHelp className="size-[18px]" />Privacidad</a>
         <div className="flex items-center gap-3 border-t border-white/8 pt-4">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-500/15 text-sm font-semibold text-indigo-300">{email.slice(0, 2).toLocaleUpperCase('es')}</span>

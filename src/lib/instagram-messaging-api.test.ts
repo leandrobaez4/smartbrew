@@ -69,3 +69,24 @@ it('rejects invalid destination IDs and overlong UTF-8 text before contacting Me
   await expect(sendInstagramMessage('token', '111', { id: '../other' }, 'hello')).rejects.toBeInstanceOf(InstagramMessagingError);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+it('sends text quick replies to confirmed DM recipients only', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ message_id: 'mid-qr' }));
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(sendInstagramMessage('token', '111', { id: '333' }, 'Elegí', ['Precio', 'Ayuda'])).resolves.toEqual({ messageId: 'mid-qr' });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ recipient: { id: '333' }, message: { text: 'Elegí', quick_replies: ['Precio', 'Ayuda'].map(title => ({ content_type: 'text', title, payload: title })) } });
+  await expect(sendInstagramMessage('token', '111', { comment_id: '444' }, 'Elegí', ['Precio'])).rejects.toMatchObject({ reason: 'invalid_text' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('sends one native button template with up to 3 HTTPS link buttons to confirmed direct recipients', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ message_id: 'mid-web' }));
+  vi.stubGlobal('fetch', fetchMock);
+  const buttons = [{ title: 'Comprar', url: 'https://example.test/shop' }, { title: 'Ver más', url: 'https://example.test/items' }];
+  await expect(sendInstagramMessage('token', '111', { id: '333' }, 'Elegí una opción', undefined, buttons)).resolves.toEqual({ messageId: 'mid-web' });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ recipient: { id: '333' }, message: { attachment: { type: 'template', payload: { template_type: 'button', text: 'Elegí una opción', buttons: buttons.map(button => ({ type: 'web_url', ...button })) } } } });
+  await expect(sendInstagramMessage('token', '111', { comment_id: '444' }, 'Elegí', undefined, buttons)).rejects.toMatchObject({ reason: 'invalid_text' });
+  await expect(sendInstagramMessage('token', '111', { id: '333' }, 'Elegí', ['Precio'], buttons)).rejects.toMatchObject({ reason: 'invalid_text' });
+  await expect(sendInstagramMessage('token', '111', { id: '333' }, 'Elegí', undefined, [{ title: 'Abrir', url: 'http://example.test' }])).rejects.toMatchObject({ reason: 'invalid_text' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});

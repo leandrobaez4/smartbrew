@@ -125,6 +125,17 @@ export async function removeInstagramData(
       ? await tx.instagramAutomationEvent.deleteMany({ where: { connectionId: connection.id, authorizationAt: { lte: revokedAt } } })
       : { count: 0 };
 
+    const removedHistoricalContacts = mode === 'delete' && connection && !removableConnection
+      ? await tx.flowContact.deleteMany({ where: { connectionId: connection.id, authorizationAt: { lte: revokedAt } } })
+      : { count: 0 };
+    const removedHistoricalRuns = mode === 'delete' && connection && !removableConnection
+      ? await tx.flowRun.deleteMany({ where: { connectionId: connection.id, authorizationAt: { lte: revokedAt } } })
+      : { count: 0 };
+
+    const removedHistoricalLinks = mode === 'delete' && connection && !removableConnection
+      ? await tx.flowTrackedLink.deleteMany({ where: { automation: { connectionId: connection.id }, authorizationAt: { lte: revokedAt } } })
+      : { count: 0 };
+
     for (const memberId of affectedMemberIds) {
       const currentConnection = await tx.instagramConnection.findUnique({
         where: { memberId },
@@ -142,7 +153,7 @@ export async function removeInstagramData(
       }
     }
 
-    const matched = Boolean(revokedSmartBrew || removableConnection || removableReviews.length || removedHistoricalEvents.count);
+    const matched = Boolean(revokedSmartBrew || removableConnection || removableReviews.length || removedHistoricalEvents.count || removedHistoricalContacts.count || removedHistoricalRuns.count || removedHistoricalLinks.count);
     if (receipt) {
       await tx.instagramDataDeletionReceipt.update({
         where: { requestHash: context.requestHash },

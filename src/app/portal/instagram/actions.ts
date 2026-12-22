@@ -2,14 +2,15 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
-import { portalDb, requirePortal, endPortalSession } from '@/lib/portal';
+import { portalDb, endPortalSession } from '@/lib/portal';
 import { hashSecret, randomSecret, openToken } from '@/lib/portal-crypto';
 import { authorizationUrl, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
 import { instagramPortalOriginForHost } from '../../../lib/instagram-portal-origin';
+import { requirePersonalFlowWorkspace } from '@/lib/flow-workspace';
 import { instagramSubjectHash } from '../../../lib/instagram-signed-request';
 
 async function beginInstagramAuthorization(reviewPublishing: boolean, form: FormData) {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   if (reviewPublishing && (!session.member.reviewExpiresAt || !session.member.reviewTokenHash)) {
     redirect('/portal/instagram?status=configuration');
   }
@@ -21,7 +22,7 @@ async function beginInstagramAuthorization(reviewPublishing: boolean, form: Form
     url = authorizationUrl(state, reviewPublishing, origin);
   } catch { redirect('/portal/instagram?status=configuration'); }
   const started = await portalDb.$transaction(async tx => {
-    const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { loginAttempts: { increment: 0 } } });
+    const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, ownsFlowWorkspace: true, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { loginAttempts: { increment: 0 } } });
     if (!active.count) return false;
     const current = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, updatedAt: true } });
     if (current && (form.get('confirm') !== 'yes' || form.get('connectionId') !== current.id || form.get('version') !== current.updatedAt.toISOString())) return false;
@@ -43,7 +44,7 @@ export async function connectInstagramReviewPublishing(form: FormData) {
 }
 
 export async function refreshProfile() {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   const connection = await portalDb.instagramConnection.findUnique({ where: { memberId: session.memberId } });
   if (!connection || connection.expiresAt <= new Date()) redirect('/portal/instagram?status=reconnect');
   try {
@@ -57,7 +58,7 @@ export async function refreshProfile() {
 }
 
 export async function disconnectInstagram(_state: { error: string }, form: FormData) {
-  const session = await requirePortal();
+  const session = await requirePersonalFlowWorkspace();
   if (form.get('confirm') !== 'yes') return { error: 'Confirmá que querés eliminar la conexión guardada.' };
   const connectionId = String(form.get('connectionId') || '');
   const version = new Date(String(form.get('version') || ''));
@@ -66,7 +67,7 @@ export async function disconnectInstagram(_state: { error: string }, form: FormD
   try {
     const result = await portalDb.$transaction(async tx => {
       // Same lock order as OAuth completion: member, sessions, connection.
-      const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false }, data: { disabled: false } });
+      const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, ownsFlowWorkspace: true }, data: { disabled: false } });
       if (!active.count) throw new Error('Inactive member');
       const current = await tx.instagramConnection.findUnique({ where: { memberId: session.memberId }, select: { id: true, updatedAt: true } });
       if (!current) return 'absent';

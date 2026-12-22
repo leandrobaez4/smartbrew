@@ -1,10 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import { portalDb } from './portal';
 import { openToken } from './portal-crypto';
-import { instagramLoginConfig } from './instagram-login';
 import { InstagramMessagingError, sendInstagramCommentReply, sendInstagramMessage } from './instagram-messaging-api';
-import { instagramAutomatedReply, instagramMessagingWindowOpen, normalizeInstagramKeyword, validInstagramAutomatedReplyText, validInstagramReplyText, type InstagramAutomationKind, type InstagramInboundEvent } from './instagram-automation-events';
+import { instagramAutomatedReply, instagramMessagingWindowOpen, validInstagramAutomatedReplyText, validInstagramReplyText, type InstagramAutomationKind, type InstagramInboundEvent } from './instagram-automation-events';
 import { instagramKeywordCandidates } from './instagram-keywords';
+import { validateInstagramComment } from './instagram-comment-validation';
+import { contactAutomationPaused, recordFlowInbound, recordFlowOutgoing, removeFlowEventMessages } from './flow-contacts';
+import { flowCandidate, processFlowEvent } from './flow-engine';
 import { enqueueInstagramAutomationEvent, validInstagramAutomationEventId } from './queue/instagram-automation';
 
 const connectionInclude = { member: { select: { disabled: true, reviewExpiresAt: true, reviewTokenHash: true } } } as const;
@@ -67,6 +69,8 @@ export async function ingestInstagramAutomationEvent(event: InstagramInboundEven
       // A deletion may arrive before the original event. Retain a content-free
       // tombstone until retention expires to prevent a delayed replay sending.
       const scrub = { status: 'DELETED', text: null, senderId: null, mediaId: null, responseText: null, messageId: null, errorCode: null, publicReplyStatus: null };
+      const previous = await tx.instagramAutomationEvent.findUnique({ where });
+      if (previous) await removeFlowEventMessages(tx, previous.id);
       if (event.occurredAt > new Date(Date.now() - 30 * 86400_000)) {
         await tx.instagramAutomationEvent.upsert({ where, create: { ...key, ...scrub, authorizationAt: connection.authorizedAt, occurredAt: event.occurredAt }, update: scrub });
       } else {
@@ -77,13 +81,18 @@ export async function ingestInstagramAutomationEvent(event: InstagramInboundEven
 
     const now = new Date();
     if (!activeConnection(connection, event.kind, now) || connection.authorizedAt > event.occurredAt || !instagramMessagingWindowOpen(event.kind, event.occurredAt, now)) return null;
-    const rule = connection.automationEnabled ? await getRule(tx, connection.id, event.kind, event.text) : null;
-    const status = activeRule(rule) ? 'QUEUED' : event.kind === 'DM' ? 'RECEIVED' : 'SKIPPED';
+    const paused = event.kind === 'DM' && await contactAutomationPaused(tx, connection.id, event.senderId, connection.authorizedAt);
+    const rule = connection.automationEnabled && !paused ? await getRule(tx, connection.id, event.kind, event.text) : null;
+    const flow = connection.automationEnabled && !paused && await flowCandidate(tx, connection.id, event);
+    const status = activeRule(rule) || flow ? 'QUEUED' : event.kind === 'DM' ? 'RECEIVED' : 'SKIPPED';
     const keepContent = status !== 'SKIPPED';
     const stored = await tx.instagramAutomationEvent.upsert({ where, update: {}, create: {
       ...key, authorizationAt: connection.authorizedAt, senderId: keepContent ? event.senderId : null,
       mediaId: keepContent ? event.mediaId : null, text: keepContent ? event.text : null, occurredAt: event.occurredAt, status,
     } });
+    if (stored.kind === 'DM' && stored.status !== 'DELETED' && stored.senderId && stored.authorizationAt.getTime() === connection.authorizedAt.getTime()) {
+      await recordFlowInbound(tx, { connectionId: connection.id, senderId: stored.senderId, authorizationAt: stored.authorizationAt, eventId: stored.id, externalId: stored.externalId, text: stored.text, occurredAt: stored.occurredAt });
+    }
     return stored.status === 'QUEUED' && stored.authorizationAt.getTime() === connection.authorizedAt.getTime() ? stored.id : null;
   });
   if (!queued) return 'recorded_or_ignored';
@@ -118,7 +127,14 @@ async function claimEvent(eventId: string, manual?: { memberId: string; text: st
       if (!manual) await finish('SKIPPED', 'ineligible_event');
       return null;
     }
-    const rule = !manual && event.connection.automationEnabled ? await getRule(tx, event.connectionId, event.kind, event.text) : null;
+    if (manual && event.senderId) {
+      const contact = await tx.flowContact.findUnique({ where: { connectionId_instagramScopedId_authorizationAt: { connectionId: event.connectionId, instagramScopedId: event.senderId, authorizationAt: event.authorizationAt } }, select: { id: true } });
+      if (contact && await tx.flowInboxMessage.findFirst({ where: { contactId: contact.id, direction: 'OUT', status: 'PROCESSING' }, select: { id: true } })) return null;
+      if (await tx.flowRun.findFirst({ where: { connectionId: event.connectionId, participantId: event.senderId, authorizationAt: event.authorizationAt, status: 'PROCESSING' }, select: { id: true } })) return null;
+      if (contact) await tx.flowContact.update({ where: { id: contact.id }, data: { automationPaused: true, unread: false } });
+    }
+    const paused = !manual && event.kind === 'DM' && await contactAutomationPaused(tx, event.connectionId, event.senderId!, event.authorizationAt);
+    const rule = !manual && event.connection.automationEnabled && !paused ? await getRule(tx, event.connectionId, event.kind, event.text) : null;
     if (!manual && !activeRule(rule)) {
       await finish(event.kind === 'DM' ? 'RECEIVED' : 'SKIPPED');
       return null;
@@ -130,36 +146,11 @@ async function claimEvent(eventId: string, manual?: { memberId: string; text: st
       where: { id: eventId, status: requiredStatus },
       data: { status: 'PROCESSING', responseText, publicReplyStatus: publicReplyText ? 'PENDING' : null, errorCode: null },
     });
+    if (claimed.count && event.kind === 'DM' && event.senderId) {
+      await recordFlowOutgoing(tx, { connectionId: event.connectionId, senderId: event.senderId, authorizationAt: event.authorizationAt, sourceKey: `event:${event.id}:OUT`, text: responseText, status: 'PROCESSING', eventId: event.id, origin: manual ? 'HUMAN' : 'AUTOMATION' });
+    }
     return claimed.count ? { event, responseText, publicReplyText, ruleId: rule?.id ?? null } : null;
   });
-}
-
-// Meta's comment webhook timestamp is notification time, not creation time, and
-// Instagram Login can also report mentions. Query the actual comment timestamp
-// and ownership of the media rather than sending private/public replies to a mention.
-async function validateComment(claim: Claim, token: string) {
-  const { event } = claim;
-  if (!event.mediaId || !event.text || !/^\d{1,32}$/.test(event.externalId) || !/^\d{1,32}$/.test(event.mediaId)) return null;
-  const { version } = instagramLoginConfig();
-  const get = async (id: string, fields: string) => {
-    const response = await fetch(`https://graph.instagram.com/${version}/${id}?${new URLSearchParams({ fields })}`, {
-      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) return null;
-    return response.json();
-  };
-  try {
-    const comment = await get(event.externalId, 'id,text,timestamp,media,from,hidden,user');
-    // Meta returns `user` only for comments created by the app's own user;
-    // its ID representation can differ from the professional account ID.
-    if (!comment || comment.id !== event.externalId || comment.media?.id !== event.mediaId || comment.from?.id !== event.senderId ||
-      comment.hidden === true || comment.user != null || typeof comment.text !== 'string' || normalizeInstagramKeyword(comment.text) !== normalizeInstagramKeyword(event.text) || typeof comment.timestamp !== 'string') return null;
-    const createdAt = new Date(comment.timestamp);
-    if (!instagramMessagingWindowOpen('COMMENT', createdAt) || createdAt < event.authorizationAt) return null;
-    const media = await get(event.mediaId, 'id,owner');
-    if (!media || media.id !== event.mediaId || media.owner?.id !== event.connection.instagramId) return null;
-    return createdAt;
-  } catch { return null; }
 }
 
 // Recheck the connection, authorization generation, rule and deletion/expiry just
@@ -172,6 +163,7 @@ async function recheckClaim(claim: Claim, status: 'PROCESSING' | 'SENT') {
     current.connection.instagramId !== claim.event.connection.instagramId || current.connection.encryptedToken !== claim.event.connection.encryptedToken) return null;
   if (claim.ruleId) {
     if (!current.connection.automationEnabled || !usableKind(current.kind)) return null;
+    if (current.kind === 'DM' && current.senderId && await contactAutomationPaused(portalDb, current.connectionId, current.senderId, current.authorizationAt)) return null;
     const rule = await getRule(portalDb, current.connectionId, current.kind, current.text);
     if (!activeRule(rule) || rule.id !== claim.ruleId || instagramAutomatedReply(rule.responseText) !== claim.responseText ||
       (current.kind === 'COMMENT' && rule.publicReplyText !== claim.publicReplyText)) return null;
@@ -187,13 +179,19 @@ function sanitizedFailure(error: unknown): { status: 'FAILED' | 'UNCERTAIN'; err
 
 async function completeClaim(claim: Claim): Promise<SendResult> {
   const id = claim.event.id;
-  const write = (data: Prisma.InstagramAutomationEventUpdateManyMutationInput) => portalDb.instagramAutomationEvent.updateMany({ where: { id, status: 'PROCESSING' }, data });
+  const write = (data: Prisma.InstagramAutomationEventUpdateManyMutationInput) => portalDb.$transaction(async tx => {
+    const result = await tx.instagramAutomationEvent.updateMany({ where: { id, status: 'PROCESSING' }, data });
+    if (result.count && claim.event.kind === 'DM' && typeof data.status === 'string') {
+      await tx.flowInboxMessage.updateMany({ where: { eventId: id, direction: 'OUT', status: 'PROCESSING' }, data: { status: data.status, ...(typeof data.messageId === 'string' ? { metaMessageId: data.messageId } : {}) } });
+    }
+    return result;
+  });
   let token: string;
   try { token = openToken(claim.event.connection.encryptedToken, claim.event.connection.memberId); }
   catch { await write({ status: 'FAILED', errorCode: 'token_unavailable', publicReplyStatus: claim.publicReplyText ? 'SKIPPED' : null }); return 'FAILED'; }
 
   if (claim.event.kind === 'COMMENT') {
-    const actualCommentDate = await validateComment(claim, token);
+    const actualCommentDate = await validateInstagramComment(claim.event, token);
     if (!actualCommentDate) {
       await write({ status: 'SKIPPED', errorCode: 'comment_not_eligible', text: null, senderId: null, mediaId: null, responseText: null, publicReplyStatus: claim.publicReplyText ? 'SKIPPED' : null });
       return 'UNAVAILABLE';
@@ -235,6 +233,8 @@ async function completeClaim(claim: Claim): Promise<SendResult> {
 }
 
 export async function processInstagramAutomationEvent(eventId: string): Promise<SendResult> {
+  const flow = await processFlowEvent(eventId);
+  if (flow !== null) return flow;
   const claimed = await claimEvent(eventId);
   return claimed ? completeClaim(claimed) : 'UNAVAILABLE';
 }

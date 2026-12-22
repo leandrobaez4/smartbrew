@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { portalDb, portalSession } from '@/lib/portal';
+import { personalFlowWorkspace } from '@/lib/flow-workspace';
 import { guardInstagramOAuthCompletion, InstagramAuthorizationRevokedError } from '@/lib/instagram-authorization-guard';
 import { hashSecret, randomSecret, sealToken } from '@/lib/portal-crypto';
 import { exchangeInstagramCode, instagramLoginConfig, instagramProfile, INSTAGRAM_OAUTH_STATE_TTL_MS } from '@/lib/instagram-login';
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
     return response;
   };
   const session = await portalSession();
-  if (!session || !session.oauthExpiresAt || !/^[a-f0-9]{64}$/.test(state)) return back('invalid_state');
+  if (!session || !await personalFlowWorkspace(session) || !session.oauthExpiresAt || !/^[a-f0-9]{64}$/.test(state)) return back('invalid_state');
   const oauthStartedAt = new Date(session.oauthExpiresAt.getTime() - INSTAGRAM_OAUTH_STATE_TTL_MS);
   // Bind to the logged-in browser AND consume once, before exchanging the code.
   const pending = hashSecret(randomSecret());
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
     await portalDb.$transaction(async tx => {
       await guardInstagramOAuthCompletion(tx, profile.id, oauthStartedAt);
       // Serialize with member revocation, and re-check session after the network calls.
-      const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { disabled: false } });
+      const active = await tx.portalMember.updateMany({ where: { id: session.memberId, disabled: false, ownsFlowWorkspace: true, OR: [{ reviewExpiresAt: null }, { reviewExpiresAt: { gt: new Date() }, reviewTokenHash: { not: null } }] }, data: { disabled: false } });
       if (!active.count) throw new Error('Member disabled');
       // Lock and consume the in-flight attempt. Disconnect/logout/new login can cancel it.
       const completed = await tx.portalSession.updateMany({ where: { tokenHash: session.tokenHash, oauthStateHash: pending, oauthExpiresAt: { gt: new Date() }, expiresAt: { gt: new Date() } }, data: { oauthStateHash: null, oauthExpiresAt: null } });

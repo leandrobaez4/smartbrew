@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const m = vi.hoisted(() => ({ admin: vi.fn(), create: vi.fn(), update: vi.fn(), sessions: vi.fn(), connections: vi.fn(), transaction: vi.fn() }));
+const m = vi.hoisted(() => ({ admin: vi.fn(), create: vi.fn(), update: vi.fn(), sessions: vi.fn(), connections: vi.fn(), memberships: vi.fn(), invitations: vi.fn(), contacts: vi.fn(), transaction: vi.fn() }));
 vi.mock('@/lib/portal', () => ({ requireAdmin: m.admin, portalDb: { portalMember: { create: m.create, update: m.update }, portalSession: { deleteMany: m.sessions }, instagramConnection: { deleteMany: m.connections }, $transaction: m.transaction } }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/portal-crypto', async () => await import('../../../../lib/portal-crypto'));
@@ -35,9 +35,14 @@ it('does not expose a token if persistence fails', async () => {
 });
 it('revokes the reusable token, sessions and stored connection together', async () => {
   const f = new FormData(); f.set('memberId', 'review');
+  m.update.mockResolvedValue({ email: 'review@example.test' });
+  m.transaction.mockImplementation(async callback => callback({ portalMember: { update: m.update }, portalSession: { deleteMany: m.sessions }, instagramConnection: { deleteMany: m.connections }, flowContact: { updateMany: m.contacts }, flowWorkspaceMembership: { deleteMany: m.memberships }, flowWorkspaceInvitation: { deleteMany: m.invitations } }));
   await revokeMember(f);
-  expect(m.update).toHaveBeenCalledWith({ where: { id: 'review' }, data: { disabled: true, inviteHash: null, reviewTokenHash: null } });
+  expect(m.update).toHaveBeenCalledWith({ where: { id: 'review' }, data: { disabled: true, inviteHash: null, reviewTokenHash: null }, select: { email: true } });
   expect(m.sessions).toHaveBeenCalledWith({ where: { memberId: 'review' } });
   expect(m.connections).toHaveBeenCalledWith({ where: { memberId: 'review' } });
+  expect(m.contacts).toHaveBeenCalledWith({ where: { assignedMemberId: 'review' }, data: { assignedMemberId: null } });
+  expect(m.memberships).toHaveBeenCalledWith({ where: { OR: [{ workspaceId: 'review' }, { memberId: 'review' }] } });
+  expect(m.invitations).toHaveBeenCalledWith({ where: { OR: [{ workspaceId: 'review' }, { email: 'review@example.test' }] } });
   expect(m.transaction).toHaveBeenCalled();
 });
