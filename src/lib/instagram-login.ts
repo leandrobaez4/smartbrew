@@ -81,9 +81,9 @@ function loginFailure(stage: InstagramLoginStage, reason: InstagramLoginFailure,
   throw new InstagramLoginError(stage, reason, httpStatus, providerCode, providerSubcode);
 }
 
-function parseInstagramJson(raw: string): unknown {
+export function parseInstagramJson(raw: string): unknown {
   return JSON.parse(raw, (key: string, value: unknown, context?: { source?: string }) => {
-    if ((key !== 'id' && key !== 'user_id') || typeof value !== 'number') return value;
+    if (!['id', 'user_id', 'user', 'owner'].includes(key) || typeof value !== 'number') return value;
     // Some Meta responses serialize IDs as numbers. A 17-digit account or
     // app-scoped ID exceeds JS integer precision. Recover the original decimal
     // JSON token (Node 22+), never stringify an already-rounded value. Older

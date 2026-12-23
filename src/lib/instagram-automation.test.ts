@@ -26,6 +26,7 @@ import { contactAutomationPaused, recordFlowInbound, removeFlowEventMessages } f
 import { flowCandidate, processFlowEvent } from './flow-engine';
 import { ingestInstagramAutomationEvent, processInstagramAutomationEvent, sendManualInstagramReply } from './instagram-automation';
 import type { InstagramInboundEvent } from './instagram-automation-events';
+import { instagramSubjectHash } from './instagram-signed-request';
 
 const now = new Date('2026-11-13T10:00:00Z');
 const authorizedAt = new Date(now.getTime() - 60_000);
@@ -79,7 +80,7 @@ beforeEach(() => {
   m.send.mockResolvedValue({ messageId: 'meta-message-id' });
   m.publicReply.mockResolvedValue('555');
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it.each(['Info por favor', 'infoooooo', 'inf', 'infs', 'ifno', 'me pasas inf porfa'])('isolates %s and the same event ID across two clients and deduplicates worker retries', async text => {
   await ingestInstagramAutomationEvent(eventFor('201', { text }));
@@ -164,6 +165,53 @@ it.each(['Info por favor', 'inf', 'infs', 'inof'])('validates comment %s age and
   expect(m.send).toHaveBeenCalledWith('token-memberA:memberA', '201', { comment_id: '301' }, 'Respuesta automática: link A', undefined, undefined, 'INSTAGRAM');
   expect(m.publicReply).toHaveBeenCalledWith('token-memberA:memberA', '301', 'Te enviamos el link', 'INSTAGRAM');
   expect(m.event.get(id)).toMatchObject({ status: 'SENT', publicReplyStatus: 'SENT' });
+});
+
+it('accepts Instagram Login comments from another app user and verifies numeric and app-scoped media owner IDs', async () => {
+  vi.stubEnv('INSTAGRAM_TOKEN_ENCRYPTION_KEY', 'b'.repeat(64));
+  m.connection.get('201').metaSubjectIdHash = instagramSubjectHash('17841401234567891');
+  setRule('connectionA', 'COMMENT', 'link A', 'Te enviamos el link');
+  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401' }));
+  const id = compound('connectionA', 'COMMENT', '301');
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ id: '301', text: 'INFO', timestamp: now.toISOString(), media: { id: '401' }, from: { id: '999' }, user: { id: '888' } }))
+    .mockResolvedValueOnce(new Response('{"id":"401","owner":{"id":17841401234567891}}')));
+  expect(await processInstagramAutomationEvent(id)).toBe('SENT');
+  expect(m.send).toHaveBeenCalledExactlyOnceWith('token-memberA:memberA', '201', { comment_id: '301' }, 'Respuesta automática: link A', undefined, undefined, 'INSTAGRAM');
+  expect(m.publicReply).toHaveBeenCalledExactlyOnceWith('token-memberA:memberA', '301', 'Te enviamos el link', 'INSTAGRAM');
+});
+
+it('retries comment validation without the optional from field if Instagram denies that field', async () => {
+  setRule('connectionA', 'COMMENT', 'link A');
+  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401' }));
+  const mock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: { code: 200, message: 'Permissions error' } }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ id: '301', text: 'INFO', timestamp: now.toISOString(), media: { id: '401' }, hidden: false }))
+    .mockResolvedValueOnce(Response.json({ id: '401', owner: '201' }));
+  vi.stubGlobal('fetch', mock);
+  expect(await processInstagramAutomationEvent(compound('connectionA', 'COMMENT', '301'))).toBe('SENT');
+  expect(new URL(mock.mock.calls[1][0]).searchParams.get('fields')).toBe('id,text,timestamp,media,hidden,user');
+  expect(m.send).toHaveBeenCalledExactlyOnceWith('token-memberA:memberA', '201', { comment_id: '301' }, 'Respuesta automática: link A', undefined, undefined, 'INSTAGRAM');
+});
+
+it.each([
+  { from: { id: '998' } },
+  { user: { id: '888' } },
+  { hidden: true },
+  { from: null },
+  { text: 'edited' },
+  { media: { id: '402' } },
+])('declines an ineligible comment despite a valid webhook: %j', async overrides => {
+  vi.stubEnv('INSTAGRAM_TOKEN_ENCRYPTION_KEY', 'b'.repeat(64));
+  m.connection.get('201').metaSubjectIdHash = instagramSubjectHash('888');
+  setRule('connectionA', 'COMMENT', 'link A');
+  await ingestInstagramAutomationEvent(eventFor('201', { kind: 'COMMENT', externalId: '301', mediaId: '401' }));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({
+    id: '301', text: 'INFO', timestamp: now.toISOString(), media: { id: '401' }, from: { id: '999' }, ...overrides,
+  })));
+  expect(await processInstagramAutomationEvent(compound('connectionA', 'COMMENT', '301'))).toBe('UNAVAILABLE');
+  expect(m.send).not.toHaveBeenCalled();
+  expect(m.publicReply).not.toHaveBeenCalled();
 });
 
 it('does not send a claimed generic comment response if a higher priority exact rule is configured before sending', async () => {
